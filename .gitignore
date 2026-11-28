@@ -1,0 +1,22 @@
+# 构建产物
+build/
+dist/
+
+# 本地构建、打包与验证工具
+tests/
+package.sh
+build.sh
+/security/ai-credential-guard.sh
+
+# 本地环境、运行数据和历史平台模板
+.env
+.env.*
+/CCGSL/
+/Servers/
+/.gitee/
+
+# 验证记录/报告(本地留存)
+docs/
+
+.DS_Store
+local/

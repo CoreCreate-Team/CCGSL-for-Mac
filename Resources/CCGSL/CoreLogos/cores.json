@@ -1,0 +1,146 @@
+﻿[
+    {
+        "key":  "vanilla",
+        "name":  "Vanilla",
+        "icon":  "https://s3.mcjars.app/icons/vanilla.png",
+        "homepage":  "https://minecraft.net/en-us/download/server",
+        "deprecated":  false,
+        "description":  "The official Minecraft server software."
+    },
+    {
+        "key":  "paper",
+        "name":  "Paper",
+        "icon":  "https://s3.mcjars.app/icons/paper.png",
+        "homepage":  "https://papermc.io/software/paper",
+        "deprecated":  false,
+        "description":  "Paper is a Minecraft game server based on Spigot, designed to greatly improve performance and offer more advanced features and API."
+    },
+    {
+        "key":  "pufferfish",
+        "name":  "Pufferfish",
+        "icon":  "https://s3.mcjars.app/icons/pufferfish.png",
+        "homepage":  "https://pufferfish.host/downloads",
+        "deprecated":  false,
+        "description":  "A fork of Paper that aims to be even more performant."
+    },
+    {
+        "key":  "spigot",
+        "name":  "Spigot",
+        "icon":  "https://s3.mcjars.app/icons/spigot.png",
+        "homepage":  "https://www.spigotmc.org",
+        "deprecated":  false,
+        "description":  "A high performance fork of the Bukkit Minecraft Server."
+    },
+    {
+        "key":  "folia",
+        "name":  "Folia",
+        "icon":  "https://s3.mcjars.app/icons/folia.png",
+        "homepage":  "https://papermc.io/software/folia",
+        "deprecated":  false,
+        "description":  "Folia is a fork of Paper that adds regionized multithreading to the server."
+    },
+    {
+        "key":  "purpur",
+        "name":  "Purpur",
+        "icon":  "https://s3.mcjars.app/icons/purpur.png",
+        "homepage":  "https://purpurmc.org",
+        "deprecated":  false,
+        "description":  "Purpur is a drop-in replacement for Paper servers designed for configurability, new fun and exciting gameplay features."
+    },
+    {
+        "key":  "waterfall",
+        "name":  "Waterfall",
+        "icon":  "https://s3.mcjars.app/icons/waterfall.png",
+        "homepage":  "https://papermc.io/software/waterfall",
+        "deprecated":  true,
+        "description":  "Waterfall is the BungeeCord fork that aims to improve performance and stability."
+    },
+    {
+        "key":  "velocity",
+        "name":  "Velocity",
+        "icon":  "https://s3.mcjars.app/icons/velocity.png",
+        "homepage":  "https://papermc.io/software/velocity",
+        "deprecated":  false,
+        "description":  "A modern, high performance, extensible proxy server alternative for Waterfall."
+    },
+    {
+        "key":  "fabric",
+        "name":  "Fabric",
+        "icon":  "https://s3.mcjars.app/icons/fabric.png",
+        "homepage":  "https://fabricmc.net",
+        "deprecated":  false,
+        "description":  "A lightweight and modular Minecraft server software."
+    },
+    {
+        "key":  "bungeecord",
+        "name":  "BungeeCord",
+        "icon":  "https://s3.mcjars.app/icons/bungeecord.png",
+        "homepage":  "https://www.spigotmc.org/wiki/bungeecord-installation",
+        "deprecated":  false,
+        "description":  "A proxy server software for Minecraft."
+    },
+    {
+        "key":  "quilt",
+        "name":  "Quilt",
+        "icon":  "https://s3.mcjars.app/icons/quilt.png",
+        "homepage":  "https://quiltmc.org",
+        "deprecated":  false,
+        "description":  "The Quilt project is an open-source, community-driven modding toolchain designed for Minecraft."
+    },
+    {
+        "key":  "forge",
+        "name":  "Forge",
+        "icon":  "https://s3.mcjars.app/icons/forge.png",
+        "homepage":  "https://files.minecraftforge.net/net/minecraftforge/forge",
+        "deprecated":  false,
+        "description":  "The original Minecraft modding platform."
+    },
+    {
+        "key":  "neoforge",
+        "name":  "NeoForge",
+        "icon":  "https://s3.mcjars.app/icons/neoforge.png",
+        "homepage":  "https://neoforged.net",
+        "deprecated":  false,
+        "description":  "NeoForge is a free, open-source, community-oriented modding API for Minecraft."
+    },
+    {
+        "key":  "mohist",
+        "name":  "Mohist",
+        "icon":  "https://s3.mcjars.app/icons/mohist.png",
+        "homepage":  "https://mohistmc.com/software/mohist",
+        "deprecated":  false,
+        "description":  "A variation of Forge/NeoForge that allows loading Spigot plugins next to mods."
+    },
+    {
+        "key":  "arclight",
+        "name":  "Arclight",
+        "icon":  "https://s3.mcjars.app/icons/arclight.png",
+        "homepage":  "https://github.com/IzzelAliz/Arclight",
+        "deprecated":  false,
+        "description":  "A Bukkit server implementation utilizing Mixins for modding support."
+    },
+    {
+        "key":  "sponge",
+        "name":  "Sponge",
+        "icon":  "https://s3.mcjars.app/icons/sponge.png",
+        "homepage":  "https://www.spongepowered.org",
+        "deprecated":  false,
+        "description":  "A modding platform for Minecraft."
+    },
+    {
+        "key":  "leaves",
+        "name":  "Leaves",
+        "icon":  "https://s3.mcjars.app/icons/leaves.png",
+        "homepage":  "https://leavesmc.org/software/leaves",
+        "deprecated":  false,
+        "description":  "Leaves is a Minecraft game server based on Paper, aimed at repairing broken vanilla properties."
+    },
+    {
+        "key":  "canvas",
+        "name":  "Canvas",
+        "icon":  "https://s3.mcjars.app/icons/canvas.png",
+        "homepage":  "https://github.com/CraftCanvasMC/Canvas",
+        "deprecated":  false,
+        "description":  "A fork of Folia that aims to be more performant and have better APIs."
+    }
+]

@@ -1,0 +1,20 @@
+core/ 与 third-party/ 的来源记录
+================================
+
+来源仓库: git@gitee.com:shanghai-xinchuang-and-network/ccgsl.git (Windows 桌面端)
+来源提交: e209689
+复制时间: 2026-09-12 03:39
+复制方式: 逐字节复制(cp -a),未做任何改写
+
+三端各自持有自己的副本(Windows / Linux / macOS 文件完全隔离),
+因此**本副本会与上游分叉** —— 这是设计选择,不是事故。
+
+同步方式(需要时手动执行,不是构建依赖):
+    rsync -a --delete ~/Public/dsh-code/ccgsl/core/ ./core/
+    rsync -a --delete ~/Public/dsh-code/ccgsl/third-party/ ./third-party/
+同步后请更新本文件的"来源提交",并在提交信息里说明同步了哪些部分。
+
+macOS 侧与上游的差异应当只出现在:
+  - compat/            新增(Win32 兼容壳)
+  - platform/mac/      新增(平台实现,替代 Tier C 的 Win32 实现)
+  - core/ 内被移植改写的文件(建议每个文件顶部加 [macOS] 注释说明改动)
