@@ -3046,6 +3046,23 @@ struct MainWindow: View {
 
     private var sidebarFooter: some View {
         VStack(alignment: .leading, spacing: 2) {
+            if let website = URL(string: "https://www.coreyun.net/") {
+                Link(destination: website) {
+                    HStack(spacing: 6) {
+                        Label(L("芯创云"), systemImage: "cloud")
+                        Spacer(minLength: 6)
+                        Image(systemName: "arrow.up.right")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .foregroundStyle(.primary)
+                .help("www.coreyun.net")
+                .padding(.bottom, 4)
+            }
             HStack(spacing: 6) {
                 Image(systemName: "cube.box").font(.caption2)
                 Text(state.coreStatus).font(.caption2).monospacedDigit()
@@ -16463,6 +16480,7 @@ private let kEnTable: [String: String] = [
     "强制并行下载": "Force parallel downloads",
     "官方源": "Official",
     "创云镜像(CoreYun)": "CoreYun mirror",
+    "芯创云": "CoreYun",
     "芯创云(CoreYun)": "CoreYun",
     "开发者模式": "Developer mode",
     "已加入登录项,下次登录会自动打开。": "Added to login items; it will open automatically at next sign-in.",
@@ -19007,8 +19025,8 @@ func enTableKeySeal() -> String {
 }
 
 /// 新增或删除译文键时，同步更新键数和密封值。
-let kEnTableKeySealBaseline = "818d870f147ac625"
-let kEnTableKeyCountBaseline = 2278
+let kEnTableKeySealBaseline = "abe2c6319fbfd82b"
+let kEnTableKeyCountBaseline = 2279
 
 /// 计数取词:中文恒为「 个」(「N 个」),英文按数量决定单复数 —— " item" / " items"。
 /// 词表里的整条「 个」→ " items" 分不出单复数(实测服务器窗口读成 "Plugins 1 items"),
