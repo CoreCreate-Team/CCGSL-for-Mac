@@ -21825,10 +21825,10 @@ func updateVersionCompare(manifest: String, current: String) -> Int {
 
 // MARK: - 从仓库抓发行版
 
-let kUpdateRepoDefault = "CoreCreate-Team/CCGSL-for-Mac"
-let kUpdateBaseDefault = "https://github.com"
-private let kUpdateGiteeRepo = "shanghai-xinchuang-and-network/ccgsl-for-macos"
-private let kUpdateGiteeBase = "https://gitee.com"
+let kUpdateRepoDefault = "shanghai-xinchuang-and-network/ccgsl-for-macos"
+let kUpdateBaseDefault = "https://gitee.com"
+let kUpdateGitHubRepo = "CoreCreate-Team/CCGSL-for-Mac"
+let kUpdateGitHubBase = "https://github.com"
 /// 发行版没有可用附件时的**下载地址模板**(文件名形态)。`{version}` = 剥掉 v 前缀的版本号,
 /// `{tag}` = 原始标签。默认这个名字与本仓库 `dist/` 里实际产物的命名一致
 /// (`dist/CCGSL-1.0.0.141-mac.173.dmg`)。模板串里带 `://` 时按**整条 URL** 处理。
@@ -21847,7 +21847,7 @@ struct UpdateSource {
     var usesManualManifest: Bool { !manifestURL.isEmpty }
 }
 
-/// 兼容旧配置单独指定 Gitee 仓库或域名的用法。静态清单仍优先。
+/// 默认从 Gitee 更新。单独指定官方 GitHub 域名或仓库即可切换，手填清单优先。
 func updateSource() -> UpdateSource {
     func cfg(_ key: String) -> String {
         cfgString("Update", key, "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -21856,23 +21856,23 @@ func updateSource() -> UpdateSource {
     let configuredBase = cfg("base").replacingOccurrences(of: #"/+$"#, with: "", options: .regularExpression)
     let base: String
     if configuredBase.isEmpty {
-        base = repo.isEmpty || repo.caseInsensitiveCompare(kUpdateRepoDefault) == .orderedSame
-            ? kUpdateBaseDefault : kUpdateGiteeBase
+        base = repo.caseInsensitiveCompare(kUpdateGitHubRepo) == .orderedSame
+            ? kUpdateGitHubBase : kUpdateBaseDefault
     } else {
-        base = configuredBase.caseInsensitiveCompare(kUpdateBaseDefault) == .orderedSame
-            ? kUpdateBaseDefault : configuredBase
+        base = configuredBase.caseInsensitiveCompare(kUpdateGitHubBase) == .orderedSame
+            ? kUpdateGitHubBase : configuredBase
     }
     let template = cfg("downloadTemplate")
     return UpdateSource(
-        repo: repo.isEmpty ? (base == kUpdateBaseDefault ? kUpdateRepoDefault : kUpdateGiteeRepo) : repo,
+        repo: repo.isEmpty ? (base == kUpdateGitHubBase ? kUpdateGitHubRepo : kUpdateRepoDefault) : repo,
         base: base,
         manifestURL: cfg("manifestUrl"),
         assetTemplate: template.isEmpty ? kUpdateAssetTemplateDefault : template)
 }
 
-/// GitHub 使用公开 Releases API。显式配置的 Gitee 及兼容源保留网页和 API 两个入口。
+/// Gitee 优先使用网页发行列表，GitHub 使用公开 Releases API。
 func updateRepoListURLs(_ source: UpdateSource) -> [String] {
-    if source.base == kUpdateBaseDefault {
+    if source.base == kUpdateGitHubBase {
         return ["https://api.github.com/repos/" + source.repo + "/releases?per_page=100&page=1"]
     }
     return [
@@ -40340,23 +40340,25 @@ private func updateTest(manifestURL: String, current: String, expect: String) ->
     let savedRepo = ConfigTxn.keep("Update", "repo"), savedBase = ConfigTxn.keep("Update", "base")
     cfgSet("Update", "repo", ""); cfgSet("Update", "base", "")
     let repoPath = updateSource()
-    check("空配置 = 默认走本仓库(不再要求用户填地址)",
-          !repoPath.usesManualManifest && repoPath.repo == kUpdateRepoDefault
-          && repoPath.base == kUpdateBaseDefault
-          && kUpdateRepoDefault == "CoreCreate-Team/CCGSL-for-Mac"
-          && kUpdateBaseDefault == "https://github.com",
-          "repo=\(repoPath.repo) base=\(repoPath.base)")
-    check("GitHub 默认只查询一次 Releases API",
-          updateRepoListURLs(repoPath) == ["https://api.github.com/repos/CoreCreate-Team/CCGSL-for-Mac/releases?per_page=100&page=1"]
-          && updateRepoReleasePageURL(repoPath, tag: "1.0.0.141-mac.174")
-                == "https://github.com/CoreCreate-Team/CCGSL-for-Mac/releases/tag/1.0.0.141-mac.174",
-          updateRepoListURLs(repoPath).joined(separator: " / "))
+    check("空配置默认走 Gitee",
+          !repoPath.usesManualManifest && repoPath.repo == "shanghai-xinchuang-and-network/ccgsl-for-macos"
+          && repoPath.base == "https://gitee.com"
+          && updateRepoListURLs(repoPath) == [
+              "https://gitee.com/shanghai-xinchuang-and-network/ccgsl-for-macos/releases.json",
+              "https://gitee.com/api/v5/repos/shanghai-xinchuang-and-network/ccgsl-for-macos/releases?per_page=100&page=1",
+          ], updateRepoListURLs(repoPath).joined(separator: " / "))
     cfgSet("Update", "base", "https://GitHub.com/")
     let explicitGitHub = updateSource()
+    let githubReleases = ["https://api.github.com/repos/CoreCreate-Team/CCGSL-for-Mac/releases?per_page=100&page=1"]
     check("显式 GitHub 域名支持大小写和尾斜杠",
-          explicitGitHub.repo == kUpdateRepoDefault && updateRepoListURLs(explicitGitHub) == updateRepoListURLs(repoPath),
+          explicitGitHub.repo == kUpdateGitHubRepo && updateRepoListURLs(explicitGitHub) == githubReleases
+          && updateRepoReleasePageURL(explicitGitHub, tag: "1.0.0.141-mac.209")
+                == "https://github.com/CoreCreate-Team/CCGSL-for-Mac/releases/tag/1.0.0.141-mac.209",
           explicitGitHub.base)
     cfgSet("Update", "base", "")
+    cfgSet("Update", "repo", "corecreate-team/ccgsl-for-mac")
+    check("只指定官方 GitHub 仓库时也走 GitHub",
+          updateSource().base == kUpdateGitHubBase, updateSource().base)
     cfgSet("Update", "repo", "legacy/repo")
     let legacy = updateSource()
     check("旧配置单独指定仓库时仍使用 Gitee",

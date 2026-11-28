@@ -604,7 +604,7 @@ func suReleaseNotesPath() -> String { suUpdateDir() + "/release-notes.json" }
 /// 每一次请求最多等多久(秒)。比检查更新的 25 秒短得多:**这是启动路径上的一次补取**,
 /// 拿不到就照实回落,不让用户为一段说明干等。
 let kSuNotesFetchTimeoutSeconds: Int32 = 5
-/// 最多发几次请求:手填清单 1 次;默认源「GitHub Releases API → update.json」2 次；Gitee 兼容源最多 3 次。
+/// 最多发几次请求:手填清单 1 次，默认 Gitee 源最多 3 次，GitHub 源最多 2 次。
 /// 也就是说最坏情况 kSuNotesFetchMaxRequests × kSuNotesFetchTimeoutSeconds 秒后一定收场。
 let kSuNotesFetchMaxRequests = 3
 /// 自愈取回专用的串行队列。为什么单开一条:① 桥里取文字用的是 `static thread_local` 返回缓冲,
@@ -700,7 +700,7 @@ func suShouldSelfHealNotes(running: String, record: SelfUpdateStatus?, local: Su
 
 /// 自愈取回**正在跑的这个版本**的发行说明;取不到就返回空串。走的是更新检查**同一条**来源解析:
 ///   · 用户手填了清单地址 → 直接请求它;
-///   · 默认路径 → 发行版列表(GitHub Releases API 或用户配置的源)→ 挑出**版本号 == 正在跑的这个**
+///   · 仓库路径 → 发行版列表(Gitee 或用户配置的源)→ 挑出**版本号 == 正在跑的这个**
 ///     那份发行版的清单附件(update.json)→ 它的 `notes`。
 /// **严格有界**:每次请求 kSuNotesFetchTimeoutSeconds 秒、最多 kSuNotesFetchMaxRequests 次请求;
 /// 超时/失败/列表里没有这个版本/清单里没写说明 → 空手而归(调用方照实回落,不编内容)。
@@ -3023,7 +3023,7 @@ func selfUpdateSelfTest() -> Never {
     check("发行版清单附件:空列表 → 给得出原因",
           suRepoFindManifestAttachment(json: "{\"releases\":[]}", source: src).why != nil)
 
-    let github = UpdateSource(repo: kUpdateRepoDefault, base: kUpdateBaseDefault,
+    let github = UpdateSource(repo: kUpdateGitHubRepo, base: kUpdateGitHubBase,
                               manifestURL: "", assetTemplate: kUpdateAssetTemplateDefault)
     let githubReleases = """
     [{"tag_name":"1.0.0.141-mac.999","draft":true,

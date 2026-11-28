@@ -2,7 +2,7 @@
 
 CCGSL 是面向 Apple 芯片 Mac 的游戏服务器管理工具。你可以创建 Minecraft 服务器、导入整合包，或部署受支持的 Steam 专用服务器，并在同一应用里管理控制台、定时任务和存档。
 
-[发行与下载](https://github.com/CoreCreate-Team/CCGSL-for-Mac/releases) · [问题反馈](https://github.com/CoreCreate-Team/CCGSL-for-Mac/issues)
+[Gitee 下载](https://gitee.com/shanghai-xinchuang-and-network/ccgsl-for-macos/releases) · [GitHub 下载](https://github.com/CoreCreate-Team/CCGSL-for-Mac/releases) · [问题反馈](https://github.com/CoreCreate-Team/CCGSL-for-Mac/issues)
 
 ## 安装与开服
 
@@ -33,7 +33,9 @@ CCGSL 是面向 Apple 芯片 Mac 的游戏服务器管理工具。你可以创�
 
 默认数据目录是 `~/Library/Application Support/CCGSL`。其中 `CCGSL/` 保存启动器配置、服务器列表和日志，`Servers/` 保存由应用管理的服务端。导入的外部服务器数据留在原目录。迁移时请一并备份外部目录，并在目标 Mac 上重新核对 Java 和启动路径。
 
-在「设置 → 反馈与关于」可以检查更新。本仓库的构建默认从 GitHub Releases 检查更新。发行版附带签名更新清单时，可手动点击「下载并更新」。安装前会验证下载内容、签名、公证状态和版本号。
+在「设置 → 反馈与关于」可以检查更新。默认从 Gitee Releases 检查和下载。发行版附带签名更新清单时，可点击「下载并更新」。安装前会验证下载内容、签名、公证状态和版本号。
+
+要使用 GitHub，在同一页的「更新地址」填写 GitHub 的更新清单地址。清空地址可恢复默认来源。 [GitHub 更新清单](https://github.com/CoreCreate-Team/CCGSL-for-Mac/releases/latest/download/update.json)
 
 ## 源码开发
 
@@ -44,7 +46,7 @@ CCGSL 是面向 Apple 芯片 Mac 的游戏服务器管理工具。你可以创�
 - `core/` 和 `platform/mac/` 包含服务端管理逻辑及 macOS 平台实现。
 - `Resources/` 包含应用随包分发的图标和技能库。
 
-应用版本见 [`App/version.txt`](App/version.txt)，核心来源见 [`CORE_UPSTREAM.txt`](CORE_UPSTREAM.txt)。源码开发、问题反馈和发行集中在 GitHub，Gitee 自动同步源码。 [Gitee 镜像](https://gitee.com/shanghai-xinchuang-and-network/ccgsl-for-macos)
+应用版本见 [`App/version.txt`](App/version.txt)，核心来源见 [`CORE_UPSTREAM.txt`](CORE_UPSTREAM.txt)。源码开发和问题反馈使用 GitHub，Gitee 自动同步源码。安装包在两端发布。 [Gitee 镜像](https://gitee.com/shanghai-xinchuang-and-network/ccgsl-for-macos)
 
 ## 许可证
 
