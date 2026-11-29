@@ -189,6 +189,7 @@ final class AppState {
     var servers: [ServerItem] = []
     var selectedServerID: String?
     var selected: ServerItem? { servers.first { $0.id == selectedServerID } }
+    let addonCart = AddonCart()
     var pendingImport: CreateMode?
 
     func beginImport(_ mode: CreateMode) {
@@ -4114,7 +4115,7 @@ func modSearchFacetGroups(target: String, serverOnly: Bool, mcVersion: String,
     default: groups.append("[\"project_type:mod\",\"project_type:plugin\"]")
     }
     if isValidMcVersion(mcVersion) { groups.append("[\"versions:\(mcVersion)\"]") }
-    for l in loaders { groups.append("[\"categories:\(l)\"]") }
+    if !loaders.isEmpty { groups.append(jsonArrayLiteral(loaders.map { "categories:" + $0 })) }
     if serverOnly && target != "plugin" {
         groups.append("[\"server_side:required\",\"server_side:optional\"]")
     }
@@ -4129,12 +4130,14 @@ func modHitsFromSearchJSON(_ body: String) -> (hits: [ModHit], total: Int)? {
           let arr = obj["hits"] as? [[String: Any]] else { return nil }
     let cards = arr.compactMap { h -> ModHit? in
         guard let id = h["project_id"] as? String, let title = h["title"] as? String else { return nil }
+        let categories = (h["categories"] as? [String]) ?? []
         return ModHit(projectID: id, title: title,
                       desc: (h["description"] as? String) ?? "",
                       author: (h["author"] as? String) ?? "",
                       downloads: (h["downloads"] as? NSNumber)?.intValue ?? 0,
-                      categories: (h["categories"] as? [String]) ?? [],
-                      iconURL: (h["icon_url"] as? String) ?? "")
+                      categories: categories, iconURL: (h["icon_url"] as? String) ?? "",
+                      projectType: ModHit.modrinthType(h, categories: categories),
+                      slug: h["slug"] as? String ?? "")
     }
     return (cards, (obj["total_hits"] as? NSNumber)?.intValue ?? arr.count)
 }
@@ -4345,6 +4348,110 @@ struct ModHit: Identifiable {
     let categories: [String]
     let iconURL: String
     var source: String = "modrinth"
+    /// Empty for projects with builds for both kinds of server, or without a known kind.
+    var projectType: String = ""
+    var slug: String = ""
+    var website: String = ""
+    var wiki: String = ""
+
+    static func modrinthType(_ hit: [String: Any], categories: [String]) -> String {
+        if let types = hit["all_project_types"] as? [String] {
+            let kinds = Set(types).intersection(["mod", "plugin"])
+            return kinds.count == 1 ? (kinds.first ?? "") : ""
+        }
+        let type = hit["project_type"] as? String ?? ""
+        let pluginLoaders = ["bukkit", "spigot", "paper", "purpur", "folia", "velocity",
+                             "bungeecord", "waterfall", "sponge"]
+        if type == "mod" && !Set(categories).isDisjoint(with: pluginLoaders) {
+            let modLoaders = ["forge", "neoforge", "fabric", "quilt", "liteloader", "rift"]
+            return Set(categories).isDisjoint(with: modLoaders) ? "plugin" : ""
+        }
+        return ["mod", "plugin"].contains(type) ? type : ""
+    }
+
+    var publisherPage: URL? {
+        if source == "curseforge",
+           let url = Self.httpsURL(website, hosts: ["curseforge.com", "www.curseforge.com"]),
+           url.path.hasPrefix("/minecraft/") || url.path.hasPrefix("/projects/") {
+            return url
+        }
+        // Separate URL path components even when a third-party mirror supplied an invalid slug.
+        let usableSlug = !slug.isEmpty && slug != "." && slug != ".." &&
+            slug.range(of: #"^[A-Za-z0-9_!@$.+,'()\x60-]+$"#, options: .regularExpression) != nil
+        if source == "modrinth" {
+            guard projectID.range(of: #"^[A-Za-z0-9]+$"#, options: .regularExpression) != nil else { return nil }
+            let kind = usableSlug && !projectType.isEmpty ? projectType : "project"
+            return URL(string: "https://modrinth.com/\(kind)/\(kind == "project" ? projectID : slug)")
+        }
+        guard source == "curseforge", let id = Int(projectID), id > 0 else { return nil }
+        if usableSlug && !projectType.isEmpty {
+            let kind = projectType == "plugin" ? "bukkit-plugins" : "mc-mods"
+            return URL(string: "https://www.curseforge.com/minecraft/\(kind)/\(slug)")
+        }
+        return URL(string: "https://www.curseforge.com/projects/\(id)")
+    }
+
+    var mcmodPage: URL? {
+        guard let url = Self.httpsURL(wiki, hosts: ["mcmod.cn", "www.mcmod.cn"]),
+              url.path.range(of: #"^/class/[0-9]+\.html$"#, options: .regularExpression) != nil else { return nil }
+        return url
+    }
+
+    private static func httpsURL(_ address: String, hosts: [String]) -> URL? {
+        guard let url = URL(string: address), url.scheme?.lowercased() == "https",
+              hosts.contains(url.host?.lowercased() ?? ""), url.user == nil,
+              url.password == nil, url.port == nil || url.port == 443 else { return nil }
+        return url
+    }
+
+    func searchPage(on host: String) -> URL? {
+        var url = URLComponents()
+        url.scheme = "https"
+        url.host = host
+        switch host {
+        case "search.mcmod.cn":
+            url.path = "/s"
+            url.queryItems = [URLQueryItem(name: "key", value: title), URLQueryItem(name: "filter", value: "0")]
+        case "www.curseforge.com":
+            url.path = "/minecraft/search"
+            url.queryItems = [URLQueryItem(name: "search", value: title)]
+        case "modrinth.com":
+            url.path = projectType == "plugin" ? "/plugins" : "/mods"
+            url.queryItems = [URLQueryItem(name: "q", value: title)]
+        default: return nil
+        }
+        // Form-style search endpoints decode a literal '+' as a space.
+        url.percentEncodedQuery = url.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return url.url
+    }
+}
+
+struct ModDetailsButton: View {
+    let hit: ModHit
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        let isCurseForge = hit.source == "curseforge"
+        let publisher = isCurseForge ? "CurseForge" : "Modrinth"
+        Menu {
+            if let url = hit.publisherPage { Link(publisher, destination: url) }
+            if let url = hit.searchPage(on: isCurseForge ? "modrinth.com" : "www.curseforge.com") {
+                Link(isCurseForge ? L("在 Modrinth 搜索") : L("在 CurseForge 搜索"), destination: url)
+            }
+            if let url = hit.mcmodPage {
+                Link(L("MC 百科条目"), destination: url)
+            } else if let url = hit.searchPage(on: "search.mcmod.cn") {
+                Link(L("在 MC 百科搜索"), destination: url)
+            }
+        } label: {
+            Label(hit.projectType == "plugin" ? L("插件详情") : L("模组详情"), systemImage: "arrow.up.right.square")
+        } primaryAction: {
+            if let url = hit.publisherPage { openURL(url) }
+        }
+        .controlSize(.small)
+        .fixedSize()
+        .help(L("在浏览器中打开") + " " + publisher + " · " + hit.title)
+    }
 }
 
 // 模组图标:Modrinth icon_url 直接显示,失败或缺失用分类符号兜底;用 AsyncImage 复用原生缓存,不自己写缓存
@@ -4404,9 +4511,9 @@ func modsResultsState(searching: Bool, hitCount: Int, failure: String, emptyNote
 }
 
 /// 「在查什么」这句如实写出来(纯函数):镜像开着就说走镜像,没开就说直连 Modrinth。
-func modsSearchingText(useMcim: Bool, query: String) -> String {
+func modsSearchingText(useMcim: Bool, query: String, source: String = "modrinth") -> String {
     let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    let where_ = useMcim ? L("MCIM 镜像") : L("Modrinth 直连")
+    let where_ = source == "curseforge" ? "CurseForge" : (useMcim ? L("MCIM 镜像") : L("Modrinth 直连"))
     return q.isEmpty ? (L("正在从 ") + where_ + L(" 取最新资源列表…(首次可能要十几秒)"))
                      : (L("正在向 ") + where_ + L(" 查询「") + q + L("」…"))
 }
@@ -4477,6 +4584,7 @@ struct ModsPage: View {
     }
 
     private var server: ServerItem? { state.servers.first { $0.name == serverName } }
+    private var cartRoot: String { serverDir() }
 
     var body: some View {
         ScrollView {
@@ -4490,6 +4598,13 @@ struct ModsPage: View {
                 
 
                 installedContent
+                if let server {
+                    AddonCartSection(cart: state.addonCart, root: cartRoot, serverName: server.name,
+                                     preferMirror: useMcim) { entry in
+                        openInstallOptions(entry.hit, editing: entry)
+                    }
+                    .id(cartRoot)
+                }
 
                 // 筛选行拆成两行:原来一行固定宽度控件合计 ≈855pt,会把详情区撑到 927pt 而溢出。
                 Card {
@@ -4498,8 +4613,9 @@ struct ModsPage: View {
                             Text(L("模组搜索")).font(.system(size: 13, weight: .semibold))
                             Picker("", selection: $source) {
                                 Text(L("Modrinth(免 Key)")).tag("modrinth")
-                                Text(L("CurseForge(需 API Key)")).tag("curseforge")
+                                Text("CurseForge").tag("curseforge")
                             }.labelsHidden().frame(width: 170)
+                            .onChange(of: source) { _, _ in page = 0; search() }
                             Toggle(L("只看服务端"), isOn: $serverOnly)
                                 .toggleStyle(.checkbox).font(.system(size: 11)).fixedSize()
                                 .help(L("过滤掉纯客户端模组(只保留服务端可用/可选)"))
@@ -4523,6 +4639,7 @@ struct ModsPage: View {
                             Picker("", selection: $target) {
                                 ForEach(Kind.allCases, id: \.self) { Text($0.label).tag($0) }
                             }.labelsHidden().frame(width: 150)
+                            .onChange(of: target) { _, _ in page = 0; search() }
                             // 游戏版本过滤:显式显示"按哪一版过滤",并提供「全部版本」这一个出口。
                             // 认不出服务器版本时如实写出来(此时就是不过滤,而不是瞎猜一个)。
                             Picker("", selection: $versionFilter) {
@@ -4601,7 +4718,7 @@ struct ModsPage: View {
                                             VStack(alignment: .leading, spacing: 3) {
                                                 Text(h.title).font(.system(size: 12, weight: .semibold))
                                                     .lineLimit(1).truncationMode(.tail)
-                                                Text(zhDescs[h.projectID] ?? h.desc)
+                                                Text(h.source == "modrinth" ? (zhDescs[h.projectID] ?? h.desc) : h.desc)
                                                     .font(.system(size: 11))
                                                     .foregroundStyle(.secondary).lineLimit(2)
                                                     .fixedSize(horizontal: false, vertical: true)
@@ -4613,11 +4730,19 @@ struct ModsPage: View {
                                                 }.foregroundStyle(.tertiary).lineLimit(1)
                                             }
                                             .frame(maxWidth: .infinity, alignment: .leading)
-                                            Button {
-                                                openInstallOptions(h)
-                                            } label: { Label(L("安装"), systemImage: "arrow.down.circle") }
-                                                .controlSize(.small)
-                                                .fixedSize()
+                                            VStack(alignment: .trailing, spacing: 5) {
+                                                let inCart = state.addonCart.entries[cartRoot]?.contains { $0.id == h.id } == true
+                                                Button {
+                                                    queueSelection(h)
+                                                } label: {
+                                                    Label(inCart ? L("已在队列") : L("加入队列"),
+                                                          systemImage: inCart ? "checkmark" : "cart.badge.plus")
+                                                }
+                                                .disabled(inCart || state.addonCart.installing.contains(cartRoot))
+                                                .accessibilityLabel((inCart ? L("已在队列") : L("加入队列")) + " " + h.title)
+                                                ModDetailsButton(hit: h)
+                                            }
+                                            .controlSize(.small).fixedSize()
                                         }
                                         // 同行卡片等高:内容固定最小高度 62pt —— LazyVGrid 不会拉平同一行高度(实测同行出现 72/86 两种)。
                                         .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
@@ -4648,11 +4773,12 @@ struct ModsPage: View {
             page = 0
             if !oldName.isEmpty { search() }
         }
+        .onChange(of: state.addonCart.revisions[cartRoot]) { _, _ in reload() }
         .sheet(item: $installTarget) { request in
-            AddonInstallSheet(request: request, servers: state.servers,
-                              defaults: { (mcVersionOf($0), loaderNames(of: $0).first ?? "") },
-                              directory: { targetDirForCurrent(server: $0) }) { chosen, minecraft, loader in
-                installWithOptions(request.hit, targetServer: chosen, mc: minecraft, loader: loader)
+            AddonInstallSheet(request: request) { minecraft, loader in
+                guard let chosen = state.servers.first(where: { $0.name == request.server.name }),
+                      serverDir(chosen.name) == request.root else { return }
+                addToCart(request.hit, server: chosen, directory: request.directory, minecraft: minecraft, loader: loader)
             }
             .appTheme()
         }
@@ -4753,24 +4879,14 @@ struct ModsPage: View {
         versionFilterAll ? "" : mcVersionOf(server)
     }
 
-    // 这些装载器名直接用作 Modrinth categories/facets 的取值,必须与接口一致
-    private func loaderNames(of s: ServerItem?) -> [String] {
-        guard let s = s else { return [] }
-        let lower = s.serverType.lowercased()
-        var out: [String] = []
-        if lower.contains("fabric") { out.append("fabric") }
-        if lower.contains("neoforge") { out.append("neoforge") }
-        else if ["forge", "mohist", "arclight", "cat"].contains(where: { lower.contains($0) }) {
-            out.append("forge")
-        }
-        if lower.contains("quilt") { out.append("quilt") }
-        if lower.contains("paper") || lower.contains("purpur") || lower.contains("spigot")
-            || lower.contains("bukkit") || lower.contains("folia") { out.append("bukkit") }
-        return out
-    }
-
     private func loaderNames() -> [String] {
-        loaderNames(of: server)
+        guard let server else { return [] }
+        let loaders = addonLoaders(for: server)
+        switch target {
+        case .mod: return loaders.filter(addonModLoaders.contains)
+        case .plugin: return addonSearchLoaders(loaders.filter(addonPluginLoaders.contains))
+        case .auto: return addonSearchLoaders(loaders)
+        }
     }
 
     private func reload() {
@@ -4842,7 +4958,7 @@ struct ModsPage: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text(modsSearchingText(useMcim: useMcim, query: query))
+                Text(modsSearchingText(useMcim: useMcim, query: query, source: source))
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -4916,42 +5032,33 @@ struct ModsPage: View {
     }
 
     private func searchCurseForge(requestID: UUID) {
-        let key = curseForgeKey()
-        guard !key.isEmpty else {
-            searching = false
-            let why = L("CurseForge 需要 API Key:请在设置里填 ModpackConverter/CurseForgeApiKey,")
-                + L("或切回 Modrinth(无需 Key)")
-            status = why
-            lastFailure = why
-            return
-        }
         let q = query.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? query
-        var base = cfgString("ModpackConverter", "CurseForgeBaseUrl", "https://api.curseforge.com")
-        while base.hasSuffix("/") { base = String(base.dropLast()) }
-        // CurseForge 过滤参数是 gameVersion 与 modLoaderType(与 Modrinth 的 facets 不同)
-        var url = "\(base)/v1/mods/search?gameId=432&pageSize=20&searchFilter=\(q)"
-        let mc = mcVersionOf(server)
-        if !mc.isEmpty { url += "&gameVersion=\(mc)" }
+        var path = "/v1/mods/search?gameId=432&pageSize=\(pageSize)&index=\(page * pageSize)&searchFilter=\(q)"
+        let serverLoaders = server.map(addonLoaders(for:)) ?? []
+        let pluginOnly = !serverLoaders.isEmpty && serverLoaders.allSatisfy(addonPluginLoaders.contains)
+        let modOnly = !serverLoaders.isEmpty && serverLoaders.allSatisfy(addonModLoaders.contains)
+        if target == .plugin || (target == .auto && pluginOnly) { path += "&classId=5" }
+        if target == .mod || (target == .auto && modOnly) { path += "&classId=6" }
+        if !activeVersionFilter.isEmpty { path += "&gameVersion=" + activeVersionFilter }
         let loaders = loaderNames()
-        if let l = loaders.first {
-            let cfLoader = l == "forge" ? 1 : (l == "fabric" ? 4 : (l == "quilt" ? 5 : (l == "neoforge" ? 6 : 0)))
-            if cfLoader > 0 { url += "&modLoaderType=\(cfLoader)" }
+        let cfLoaders = ["forge": 1, "fabric": 4, "quilt": 5, "neoforge": 6]
+        if loaders.count == 1, let first = loaders.first, let id = cfLoaders[first] {
+            path += "&modLoaderType=\(id)"
         }
-        let headers = "{\"x-api-key\":\"\(key)\"}"
+        let mirror = useMcim
         DispatchQueue.global().async {
-            let body = url.withCString { u in headers.withCString { h in
-                String(cString: ccgsl_http_get_headers(u, h)) } }
+            let result = Result { try AddonCatalog.curseForgeData(path: path, preferMirror: mirror) }
             DispatchQueue.main.async {
                 guard searchRequestID == requestID else { return }
                 searching = false
-                guard let d = body.data(using: .utf8),
-                      let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else {
-                    status = L("CurseForge 返回无法解析")
+                if case .failure(let error) = result {
+                    status = error.localizedDescription
                     lastFailure = status
                     return
                 }
-                if let code = obj["__http_code"] as? Int {
-                    status = L("CurseForge 拒绝请求:HTTP ") + "\(code)" + L("(检查 API Key)")
+                guard let bytes = try? result.get(),
+                      let obj = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
+                    status = L("CurseForge 返回无法解析")
                     lastFailure = status
                     return
                 }
@@ -4962,48 +5069,74 @@ struct ModsPage: View {
                 }
                 lastFailure = ""
                 hits = data.compactMap { m -> ModHit? in
+                    guard [5, 6].contains(m["classId"] as? Int ?? -1) else { return nil }
                     guard let id = (m["id"] as? NSNumber)?.intValue,
                           let name = m["name"] as? String else { return nil }
                     let cats = ((m["categories"] as? [[String: Any]]) ?? [])
                         .compactMap { $0["name"] as? String }
                     let logo = ((m["logo"] as? [String: Any])?["url"] as? String) ?? ""
                     let author = ((m["authors"] as? [[String: Any]])?.first?["name"] as? String) ?? ""
+                    let classID = (m["classId"] as? NSNumber)?.intValue
+                    let links = m["links"] as? [String: Any]
                     return ModHit(projectID: String(id), title: name,
                                   desc: (m["summary"] as? String) ?? "",
                                   author: author,
                                   downloads: Int((m["downloadCount"] as? NSNumber)?.doubleValue ?? 0),
-                                  categories: cats, iconURL: logo, source: "curseforge")
+                                  categories: cats, iconURL: logo, source: "curseforge",
+                                  projectType: classID == 6 ? "mod" : (classID == 5 ? "plugin" : ""),
+                                  slug: m["slug"] as? String ?? "", website: links?["websiteUrl"] as? String ?? "",
+                                  wiki: links?["wikiUrl"] as? String ?? "")
                 }
-                status = "CurseForge 命中 \(obj["pagination"] as? [String: Any] != nil ? "" : "")"
-                    + "\(hits.count) 个"
+                totalHits = (obj["pagination"] as? [String: Any])?["totalCount"] as? Int ?? hits.count
+                status = L("命中 ") + "\(totalHits)" + L(" 个")
             }
         }
     }
 
-    private func installFromCurseForge(_ h: ModHit, serverName targetName: String, dir: String,
-                                       mc: String, loader: String) {
-        resolveCurseForgeFile(projectID: h.projectID, mc: mc, loader: loader) { file, err in
-            DispatchQueue.main.async {
-                guard let f = file else {
-                    status = err.isEmpty ? L("CurseForge 没有可用文件") : err
-                    return
-                }
-                enqueueAddon(url: f.url, fileName: f.name, source: "CurseForge", mc: mc, title: h.title,
-                             serverName: targetName, dir: dir)
-            }
+    private func queueSelection(_ hit: ModHit) {
+        guard let server else { alertMessage = L("还没有服务器"); showAlert = true; return }
+        let dir = destination(for: hit, server: server)
+        let mc = mcVersionOf(server)
+        let loader = detectedLoader(server, directory: dir)
+        if mc.isEmpty || loader.isEmpty {
+            openInstallOptions(hit)
+        } else {
+            addToCart(hit, server: server, directory: dir, minecraft: mc, loader: loader)
         }
     }
 
+    private func destination(for hit: ModHit, server: ServerItem) -> String {
+        if hit.projectType == "plugin" { return "plugins" }
+        if hit.projectType == "mod" { return "mods" }
+        if target == .plugin { return "plugins" }
+        if target == .mod { return "mods" }
+        return addonLoaders(for: server).first.map(addonPluginLoaders.contains) == true ? "plugins" : "mods"
+    }
 
-    private func openInstallOptions(_ hit: ModHit) {
-        guard let chosen = server ?? state.selected ?? state.servers.first else {
-            alertMessage = L("还没有服务器")
+    private func detectedLoader(_ server: ServerItem, directory: String) -> String {
+        let allowed = directory == "plugins" ? addonPluginLoaders : addonModLoaders
+        return addonLoaders(for: server).first(where: allowed.contains) ?? ""
+    }
+
+    private func openInstallOptions(_ hit: ModHit, editing: QueuedAddon? = nil) {
+        guard let server else { return }
+        let dir = editing?.directory ?? destination(for: hit, server: server)
+        let loader = detectedLoader(server, directory: dir)
+        if !server.containerKind.isEmpty || server.serverType.lowercased() == "vanilla"
+            || (loader.isEmpty && !addonLoaders(for: server).isEmpty) {
+            alertMessage = L("这台服务器的核心不支持此类项目。")
             showAlert = true
             return
         }
-        installTarget = AddonInstallRequest(hit: hit, server: chosen,
-                                            minecraft: mcVersionOf(chosen),
-                                            loader: loaderNames(of: chosen).first ?? "")
+        installTarget = AddonInstallRequest(hit: hit, server: server, root: cartRoot, directory: dir,
+                                           minecraft: editing?.minecraft ?? mcVersionOf(server),
+                                           loader: editing?.loader ?? loader)
+    }
+
+    private func addToCart(_ hit: ModHit, server: ServerItem, directory: String, minecraft: String, loader: String) {
+        let root = serverDir(server.name)
+        guard !root.isEmpty else { alertMessage = L("找不到服务器目录"); showAlert = true; return }
+        state.addonCart.add(QueuedAddon(hit: hit, directory: directory, minecraft: minecraft, loader: loader), to: root)
     }
 
     private func fetchZhDescs(_ ids: [String]) {
@@ -5020,184 +5153,59 @@ struct ModsPage: View {
         }
     }
 
-    private func targetDirForCurrent(server s: ServerItem?) -> String {
-        let kind = target == .auto ? autoKind(for: s) : (target == .mod ? .mod : .plugin)
-        return kind == .plugin ? "plugins" : "mods"
-    }
-
-    private func autoKind(for s: ServerItem?) -> Kind {
-        guard let s = s else { return .mod }
-        let lower = s.serverType.lowercased()
-        if lower.contains("paper") || lower.contains("purpur") || lower.contains("spigot")
-            || lower.contains("bukkit") || lower.contains("folia") { return .plugin }
-        return .mod
-    }
-
-    private func installWithOptions(_ h: ModHit, targetServer: ServerItem, mc: String, loader: String) {
-        let targetName = targetServer.name
-        let dir = targetDirForCurrent(server: targetServer)
-        let mcFinal = mc.isEmpty ? mcVersionOf(targetServer) : mc
-        let loaders = loader.isEmpty ? loaderNames(of: targetServer) : [loader]
-        status = L("正在解析 ") + h.title + L(" 的发布版本…")
-        if h.source == "curseforge" {
-            installFromCurseForge(h, serverName: targetName, dir: dir, mc: mcFinal,
-                                  loader: loaders.first ?? "")
-            return
-        }
-        let useMirror = useMcim
-        DispatchQueue.global().async {
-            var url = ""
-            var name = ""
-            var params: [(String, String)] = []
-            if !mcFinal.isEmpty { params.append(("game_versions", "[\"\(mcFinal)\"]")) }
-            if !loaders.isEmpty {
-                params.append(("loaders", "[" + loaders.map { "\"\($0)\"" }.joined(separator: ",") + "]"))
-            }
-            let u = modrinthURL(path: "/v2/project/\(h.projectID)/version", params: params, mcim: useMirror)
-            let body = u.withCString { String(cString: ccgsl_http_get_text($0)) }
-            if let d = body.data(using: .utf8),
-               let arr = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]],
-               let first = arr.first(where: { entry in
-                   let versions = entry["game_versions"] as? [String] ?? []
-                   let available = entry["loaders"] as? [String] ?? []
-                   return (mcFinal.isEmpty || versions.contains(mcFinal))
-                       && (loaders.isEmpty || loaders.contains(where: available.contains))
-               }),
-               let files = first["files"] as? [[String: Any]],
-               let f = files.first(where: { ($0["primary"] as? Bool) == true }) ?? files.first {
-                url = (f["url"] as? String) ?? ""
-                name = (f["filename"] as? String) ?? ""
-            }
-            DispatchQueue.main.async {
-                guard !url.isEmpty, !name.isEmpty else {
-                    status = ""
-                    alertMessage = L("「") + h.title + L("」没有适配这台服务器的文件。\n\n服务器:") + targetName
-                        + L("\n游戏版本:") + (mcFinal.isEmpty ? L("(未指定)") : mcFinal)
-                        + L("\n加载器:") + (loaders.isEmpty ? L("(未指定)") : loaders.joined(separator: "/"))
-                        + "\n\n" + L("可以:① 换一台服务器安装;② 在安装选项里选「手动选择版本与加载器」换组合重试;③ 去项目主页确认该模组是否发布了对应版本。")
-                        + L(" 未找到同时适配该版本与加载器的发布版本,可点「安装」换组合重试。")
-                    showAlert = true
-                    return
-                }
-                enqueueAddon(url: mirrorFileURL(url, useMcim: useMirror), fileName: name,
-                             source: "Mod", mc: mcFinal, title: h.title, serverName: targetName, dir: dir)
-            }
-        }
-    }
-
-    private func enqueueAddon(url: String, fileName: String, source: String, mc: String,
-                              title: String, serverName: String, dir: String) {
-        state.enqueueDownload(url: url, fileName: fileName, coreType: source,
-                              mcVersion: mc, buildLabel: title)
-        guard let i = state.queue.indices.last else { return }
-        state.queue[i].note = "装入 \(serverName)/\(dir)"
-        state.queue[i].afterFinish = { path in
-            let msg = installDownloadedFile(path, serverName: serverName, dir: dir)
-            DispatchQueue.main.async { status = msg; reload() }
-        }
-        status = L("已加入队列: ") + "\(fileName) → \(serverName)/\(dir)"
-    }
-
-
 }
-
 
 private struct AddonInstallRequest: Identifiable {
     let id = UUID()
     let hit: ModHit
     let server: ServerItem
+    let root: String
+    let directory: String
     let minecraft: String
     let loader: String
 }
 
 private struct AddonInstallSheet: View {
     @Environment(\.dismiss) private var dismiss
-    private let hit: ModHit
-    let servers: [ServerItem]
-    let defaults: (ServerItem) -> (String, String)
-    let directory: (ServerItem?) -> String
-    let onInstall: (ServerItem, String, String) -> Void
-
-    @State private var serverName: String
+    let request: AddonInstallRequest
+    let onAdd: (String, String) -> Void
     @State private var minecraft: String
     @State private var loader: String
-    @State private var smart = true
 
-    init(request: AddonInstallRequest, servers: [ServerItem],
-         defaults: @escaping (ServerItem) -> (String, String),
-         directory: @escaping (ServerItem?) -> String,
-         onInstall: @escaping (ServerItem, String, String) -> Void) {
-        self.hit = request.hit
-        self.servers = servers
-        self.defaults = defaults
-        self.directory = directory
-        self.onInstall = onInstall
-        _serverName = State(initialValue: request.server.name)
+    init(request: AddonInstallRequest, onAdd: @escaping (String, String) -> Void) {
+        self.request = request
+        self.onAdd = onAdd
         _minecraft = State(initialValue: request.minecraft)
         _loader = State(initialValue: request.loader)
     }
 
-    private var server: ServerItem? { servers.first { $0.name == serverName } }
-
-    private var versions: [String] {
-        let common = ["1.21.4", "1.21.1", "1.20.6", "1.20.4", "1.20.1", "1.20.2", "1.19.4", "1.19.2",
-                      "1.18.2", "1.17.1", "1.16.5", "1.15.2", "1.12.2", "1.8.9"]
-        return minecraft.isEmpty || common.contains(minecraft) ? common : [minecraft] + common
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: Design.gridSpacing) {
-            Text(L("安装选项")).font(.system(size: 15, weight: .semibold))
-            Text(hit.title).font(.system(size: 13, weight: .semibold))
-            Text(hit.desc).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(3)
-            Picker(L("服务器"), selection: $serverName) {
-                ForEach(servers) { Text($0.name).tag($0.name) }
+            Text(L("安装选项")).font(.headline)
+            Text(request.hit.title).bold()
+            Text(request.server.name + " / " + request.directory).foregroundStyle(.secondary)
+            LabeledContent(L("游戏版本")) {
+                TextField("1.20.1", text: $minecraft).frame(width: 160)
             }
-            .onChange(of: serverName) { _, _ in
-                if let server { (minecraft, loader) = defaults(server) }
-            }
-            Picker(L("安装方式"), selection: $smart) {
-                Text(L("智能安装（推荐）")).tag(true)
-                Text(L("手动选择版本与加载器")).tag(false)
-            }
-            .pickerStyle(.radioGroup)
-            .font(.system(size: 12))
-            if smart {
-                Text(L("将按「") + serverName + L("」的 Minecraft ") + (minecraft.isEmpty ? "?" : minecraft)
-                     + " · " + (loader.isEmpty ? L("原版") : loader) + L(" 自动挑选匹配的文件。"))
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                HStack(spacing: 10) {
-                    Picker(L("游戏版本"), selection: $minecraft) {
-                        Text(L("自动检测")).tag("")
-                        ForEach(versions, id: \.self) { Text($0).tag($0) }
-                    }
-                    Picker(L("加载器"), selection: $loader) {
-                        Text(L("自动检测")).tag("")
-                        ForEach(["fabric", "forge", "neoforge", "quilt", "bukkit"], id: \.self) {
-                            Text($0).tag($0)
-                        }
-                    }
+            Picker(L("加载器"), selection: $loader) {
+                Text(L("请选择加载器")).tag("")
+                ForEach(request.directory == "plugins" ? addonPluginLoaders : addonModLoaders, id: \.self) {
+                    Text($0).tag($0)
                 }
             }
-            Text(L("装入「") + directory(server) + L("」。智能安装找不到同时适配该版本与加载器的发布版本时,会提示你改用「手动选择」。"))
-                .font(.system(size: 11)).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
-                Button(L("取消")) { dismiss() }.controlSize(.small)
-                Button {
-                    guard let server else { return }
-                    onInstall(server, minecraft, loader)
+                Button(L("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("保存到队列")) {
+                    onAdd(minecraft, loader)
                     dismiss()
-                } label: { Label(L("开始安装"), systemImage: "arrow.down.circle.fill") }
-                    .buttonStyle(.borderedProminent).controlSize(.small)
-                    .disabled(server == nil)
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!isValidMcVersion(minecraft) || loader.isEmpty)
             }
         }
         .padding(Design.pagePadding)
-        .frame(width: 520)
+        .frame(width: 420)
     }
 }
 
@@ -16200,6 +16208,31 @@ struct AiTermsSheet: View {
 
 
 private let kEnTable: [String: String] = [
+    "没有兼容的服务端文件。": "No compatible server file is available.",
+    "请选择 Minecraft 版本和服务端加载器。": "Select the Minecraft version and server loader.",
+    "无法识别发布平台。": "Unknown publishing platform.",
+    "无法连接发布平台。": "Could not reach the publishing platform.",
+    "发布平台的文件信息无效。": "The publishing platform returned invalid file metadata.",
+    "发布平台未提供可识别的必需前置。": "The publishing platform did not identify a required dependency.",
+    "队列中的版本要求冲突。": "Conflicting version requirements in the queue.",
+    "该服务器正在安装模组或插件。": "Another installation is running for this server.",
+    "正在检查已安装文件和前置依赖…": "Checking installed files and required dependencies…",
+    "请先启用已停用的文件。": "Enable the disabled file first.",
+    "同名文件的内容不同。": "A file with this name has different contents.",
+    "服务器上已有同一项目的其他文件。": "Another file for this project already exists on the server.",
+    "服务器文件已变化，请重新安装。": "Server files changed. Retry the installation.",
+    "下载或校验失败。": "Download or verification failed.",
+    "待安装": "Queued",
+    "安装队列": "Install queue",
+    "已在队列": "In queue",
+    "加入队列": "Add to queue",
+    "移出队列": "Remove from queue",
+    "保存到队列": "Save to queue",
+    "正在检查必需前置…": "Checking required dependencies…",
+    "安装时会自动补齐这台服务器缺少的必需前置。": "Installation includes required dependencies missing from this server.",
+    "安装完成 · 新增 %d 个，已存在 %d 个": "Installation complete · %d added, %d already present",
+    "这台服务器的核心不支持此类项目。": "This server software does not support this project type.",
+    "请选择加载器": "Choose a loader",
     // 同名不同义:带尾随空格的键专供按钮/工具条(中文渲染一样,英文界面才分得开)
     "部署进度": "Deploy progress",
     // 启动前的准备(容器型服务器:镜像/运行库丢了要自己补回来)—— 用户口径,不出现 registry/加速器/容器这些内部名词
@@ -16385,7 +16418,6 @@ private let kEnTable: [String: String] = [
     "复制服务器名": "Copy server name",
     "知道了": "Got it",
     "游戏版本": "Game version",
-    "自动检测": "Auto detect",
     "来源": "Source",
     "内存": "Memory",
     "最小": "Min",
@@ -16820,17 +16852,21 @@ private let kEnTable: [String: String] = [
     "Linux 服务端": "Linux server",
     "Windows 服务端": "Windows server",
     "开始部署": "Start deployment",
+    "模组详情": "Mod details",
+    "插件详情": "Plugin details",
+    "在浏览器中打开": "Open in browser",
+    "在 CurseForge 搜索": "Search CurseForge",
+    "在 Modrinth 搜索": "Search Modrinth",
+    "MC 百科条目": "MCMod Wiki entry",
+    "在 MC 百科搜索": "Search MCMod Wiki",
     "Modrinth(免 Key)": "Modrinth (no key needed)",
-    "CurseForge(需 API Key)": "CurseForge (API key required)",
     "过滤掉纯客户端模组(只保留服务端可用/可选)": "Filter out client-only mods (server-side and optional ones are kept)",
     "国内直连 Modrinth 常失败:开启后搜索与下载走 mod.mcimirror.top 镜像(直连失败时也会自动回退)": "Direct Modrinth access often fails in mainland China: search and downloads go through the mod.mcimirror.top mirror (it also falls back automatically)",
     "国内网络直连 Modrinth 常失败:打开后搜索与下载都走 mod.mcimirror.top 镜像": "Direct Modrinth access often fails in mainland China: search and downloads both go through the mod.mcimirror.top mirror",
     "直连 Modrinth 失败,已自动改用 MCIM 镜像重试…": "Direct Modrinth access failed — retrying through the MCIM mirror…",
     "搜索失败(网络或接口异常),MCIM 镜像也没返回结果": "Search failed (network or API error) and the MCIM mirror returned nothing either",
-    "CurseForge 需要 API Key:请在设置里填 ModpackConverter/CurseForgeApiKey,": "CurseForge needs an API key: set ModpackConverter/CurseForgeApiKey in Settings,",
     "CurseForge 返回无法解析": "The CurseForge response could not be parsed",
     "CurseForge 返回里没有 data": "The CurseForge response has no data",
-    "CurseForge 没有可用文件": "CurseForge has no usable files",
     "还没有取到核心清单,点「刷新」": "The core list has not loaded yet — click Refresh",
     "没能从镜像取到核心清单(网络不通,或镜像接口换了结构)":
         "Could not get the core list from the mirror (no network, or the mirror API changed shape)",
@@ -16853,9 +16889,6 @@ private let kEnTable: [String: String] = [
     "无 MD5 记录": "No MD5 recorded",
     "安装": "Install",
     "开始安装": "Start installation",
-    "智能安装（推荐）": "Smart install (recommended)",
-    "手动选择版本与加载器": "Choose the version and loader manually",
-    "安装方式": "Install method",
     "描述你的开服需求,AI 帮你定制核心与插件…": "Describe what you want to run and the AI will pick the cores and plugins…",
     "可以这样问:": "Try asking:",
     "· 我现在有哪些服务器?哪台在跑?\n· 帮我看看 tests 的日志有没有报错\n· 给 tests 装一个 JEI\n· 用 Paper 1.20.1 建一台叫 demo 的服务器(4G 内存)": "· Which servers do I have, and which one is running?\n· Check the tests log for errors\n· Install JEI on tests\n· Create a server called demo on Paper 1.20.1 (4G RAM)",
@@ -16919,7 +16952,6 @@ private let kEnTable: [String: String] = [
     "未知": "Unknown",
     "未知架构": "Unknown architecture",
     "未选择文件": "No file selected",
-    "已加入队列: ": "Queued: ",
     " 已存在,跳过": " already exists — skipped",
     "改名失败: ": "Rename failed: ",
     "(服务器正在运行时可能占用文件)": " (the files may be in use while the server is running)",
@@ -16955,31 +16987,21 @@ private let kEnTable: [String: String] = [
     " 个服务器 · ": " servers · ",
     " 个运行中": " running",
     " 平台没有可下载的 depot": " has no downloadable depot",
-    " 未找到同时适配该版本与加载器的发布版本,可点「安装」换组合重试。": " No release matches both this game version and this loader — click Install to try another combination.",
     " 次)…": " time(s)…",
     " 的 CurseForge 文件…": " CurseForge files…",
     " 的兼容版本…": " compatible versions…",
-    " 的发布版本…": " releases…",
     " 的服务器了": " server already",
     " 的构建": " builds",
     " 的构建清单…": " build list…",
-    " 自动挑选匹配的文件。": " picks matching files automatically.",
     "(国内直链)": " (direct download in China)",
     "(微软源未提供 sha256 校验)": " (Microsoft does not publish a sha256)",
     "(未指定)": "(not set)",
     "(芯创云未提供 sha256 校验)": " (CoreYun does not publish a sha256)",
     "(该版本要求 Java ": " (this version requires Java ",
-    "\n加载器:": "\nLoader: ",
-    "\n游戏版本:": "\nGame version: ",
     "「": "“",
-    "」。智能安装找不到同时适配该版本与加载器的发布版本时,会提示你改用「手动选择」。": "”. When smart install finds no release matching both, it will suggest switching to Manual selection.",
     "」意外退出,正在自动重启(第 ": "” exited unexpectedly — restarting it (attempt ",
     "」不会走保存流程,直接结束进程组。": "” skips the save flow and terminates its process group immediately. ",
     "如果服务端正在写存档,可能丢失最后一次保存之后的数据。": "If the server is writing its world save, you may lose data newer than the last save.",
-    "」没有适配这台服务器的文件。\n\n服务器:": "” has no files compatible with this server.\n\nServer: ",
-    "」的 Minecraft ": "” Minecraft ",
-    "将按「": "Files will be picked for “",
-    "装入「": "Installs into “",
     "下载中 %.0f%%(%.0f/%.0f MB)": "Downloading %.0f%% (%.0f/%.0f MB)",
     "已下载 %.1f MB": "Downloaded %.1f MB",
     "已加入队列:%@ %.0f MB": "Queued: %@ %.0f MB",
@@ -17034,7 +17056,6 @@ private let kEnTable: [String: String] = [
     "CurseForge 没有该版本/装载器的文件": "CurseForge has no files for that version/loader",
     "CurseForge 的文件都没有可用的下载地址(Key 可能无权下载)": "None of the CurseForge files has a usable download URL (the key may lack download permission)",
     "没有配置 CurseForge API Key": "No CurseForge API key is configured",
-    "或切回 Modrinth(无需 Key)": "or switch back to Modrinth (no key needed)",
     "排队中": "Queued",
     "已完成": "Finished",
     "已取消": "Cancelled",
@@ -17068,7 +17089,6 @@ private let kEnTable: [String: String] = [
     "还没有采样数据": "No samples yet",
     "点下方图例可决定某台是否纳入统计。": " Use the legend below to include or exclude a server.",
     "原版": "Vanilla",
-    "可以:① 换一台服务器安装;② 在安装选项里选「手动选择版本与加载器」换组合重试;③ 去项目主页确认该模组是否发布了对应版本。": "You can: ① install it on another server; ② choose Manual version and loader under Install options and try another combination; ③ check the project page to see whether the mod publishes a matching version.",
     "游戏模式": "Game mode",
     "难度": "Difficulty",
     "管理员": "Operators",
@@ -17139,7 +17159,6 @@ private let kEnTable: [String: String] = [
     // 「模组 N 个 · 插件 M 个」中段只留分隔 + 标签：量词由 itemCount(n) 取单复数（原先整条 " 个 · 插件 " 会把 N 的量词也吞进去）。
     "导入失败:": "Import failed: ",
     "设置失败:": "Could not set it: ",
-    "(检查 API Key)": " (check the API key)",
     "退出码 ": "exit code ",
     "[启动失败] ": "[Launch failed] ",
     "系统没有接受这次改动(状态: ": "The system did not accept the change (status: ",
@@ -19025,8 +19044,8 @@ func enTableKeySeal() -> String {
 }
 
 /// 新增或删除译文键时，同步更新键数和密封值。
-let kEnTableKeySealBaseline = "abe2c6319fbfd82b"
-let kEnTableKeyCountBaseline = 2279
+let kEnTableKeySealBaseline = "5cfa9def4cb0c40e"
+let kEnTableKeyCountBaseline = 2290
 
 /// 计数取词:中文恒为「 个」(「N 个」),英文按数量决定单复数 —— " item" / " items"。
 /// 词表里的整条「 个」→ " items" 分不出单复数(实测服务器窗口读成 "Plugins 1 items"),

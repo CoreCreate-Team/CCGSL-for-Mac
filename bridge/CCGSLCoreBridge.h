@@ -103,6 +103,7 @@ const char *ccgsl_app_logo_path(void);
 // 压缩包条目名清单(JSON 数组,UTF-8;失败返回 []);整合包按内容识别,不看扩展名。
 const char *ccgsl_zip_entries(const char *zipPath);
 const char *ccgsl_zip_read_text(const char *zipPath, const char *entryName);
+const char *ccgsl_addon_manifest(const char *jarPath, const char *entryName);
 // 安装器当前的下载进度 {"file","received","total"}
 const char *ccgsl_forge_progress(void);
 // 并发自检接缝:驱动「安装器进度回调那段生产写入」/ 读回同一字段本身(两者都持 g_forgeMutex)。

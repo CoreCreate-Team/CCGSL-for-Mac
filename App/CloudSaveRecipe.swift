@@ -252,7 +252,7 @@ private func cloudRecipeHTTPS(_ url: URL) -> Bool {
     url.scheme == "https" && url.user == nil && url.password == nil && url.port == nil && url.fragment == nil
 }
 
-private func cloudRecipeDownload(_ url: URL, to destination: URL, maximumBytes: Int64,
+func cloudRecipeDownload(_ url: URL, to destination: URL, maximumBytes: Int64,
                                  timeout: TimeInterval, redirectHosts: Set<String> = []) -> Bool {
     guard cloudRecipeHTTPS(url), maximumBytes > 0 else { return false }
     // A retry has its own temporary file, so a previous partial result cannot

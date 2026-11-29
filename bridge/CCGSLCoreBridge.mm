@@ -733,6 +733,17 @@ extern "C" const char* ccgsl_zip_read_text(const char* zipPath, const char* entr
     return value.c_str();
 }
 
+extern "C" const char* ccgsl_addon_manifest(const char* jarPath, const char* entryName)
+{
+    static thread_local std::string value;
+    try {
+        value = ccgsl::readZipEntryBounded(jarPath ? jarPath : "", entryName ? entryName : "", 1024 * 1024);
+    } catch (...) {
+        value.clear();
+    }
+    return value.c_str();
+}
+
 extern "C" int ccgsl_is_mc_server(const char* detJson)
 {
     try {
