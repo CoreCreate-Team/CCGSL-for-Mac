@@ -239,14 +239,14 @@ private struct AddonGraph {
                 }
             }
             if pins != required { pins = required; continue }
-            if let conflict { throw AddonInstallError(L("队列中的版本要求冲突。") + " " + conflict) }
+            if let conflict { throw AddonInstallError(L("队列中有相互冲突的版本要求。") + " " + conflict) }
             if let multiple = required.first(where: { $0.value.count > 1 }) {
-                throw AddonInstallError(L("队列中的版本要求冲突。") + " " + multiple.key.project)
+                throw AddonInstallError(L("队列中有相互冲突的版本要求。") + " " + multiple.key.project)
             }
             if let firstError { throw firstError }
             return ordered
         }
-        throw AddonInstallError(L("队列中的版本要求冲突。"))
+        throw AddonInstallError(L("队列中有相互冲突的版本要求。"))
     }
 }
 
@@ -268,7 +268,7 @@ enum AddonBatchInstaller {
         defer { close(fd) }
         guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { throw AddonInstallError(L("该服务器正在安装模组或插件。")) }
 
-        progress(L("正在检查已安装文件和前置依赖…"))
+        progress(L("正在检查已安装的文件和所需依赖…"))
         var inventory = [String: AddonInventory]()
         for dir in dirs {
             inventory[dir] = try AddonInventory(AddonDirectory(root.appendingPathComponent(dir)))
@@ -297,13 +297,13 @@ enum AddonBatchInstaller {
                 continue
             }
             if let disabled = local.disabled[file.sha1] {
-                throw AddonInstallError(L("请先启用已停用的文件。") + " " + disabled)
+                throw AddonInstallError(L("请先启用以下文件，再重新安装。") + " " + disabled)
             }
             let dest = local.directory.url.appendingPathComponent(name)
             let disabledDest = local.directory.url.appendingPathComponent(name + ".disabled")
             if try AddonFileStamp.at(dest) != nil || AddonFileStamp.at(disabledDest) != nil
                 || staged.contains(where: { $0.destination.path.caseInsensitiveCompare(dest.path) == .orderedSame }) {
-                throw AddonInstallError(L("同名文件的内容不同。") + " " + name)
+                throw AddonInstallError(L("服务器上已有同名文件，但内容不同。") + " " + name)
             }
             progress(L("正在下载 ") + name)
             let temp = stage.appendingPathComponent(UUID().uuidString + ".jar")
@@ -326,7 +326,7 @@ enum AddonBatchInstaller {
 
         guard original.sameFile(try AddonFileStamp.at(serverRoot.resolvingSymlinksInPath())),
               try inventory.values.allSatisfy({ try $0.directory.unchanged() }) else {
-            throw AddonInstallError(L("服务器文件已变化，请重新安装。"))
+            throw AddonInstallError(L("安装期间服务器文件已更改，请重新开始安装。"))
         }
         var published = [(URL, AddonFileStamp)]()
         do {
@@ -335,7 +335,7 @@ enum AddonBatchInstaller {
                 if try AddonFileStamp.at(folder) == nil { try fm.createDirectory(at: folder, withIntermediateDirectories: false) }
                 guard try AddonFileStamp.at(folder)?.type == S_IFDIR,
                       try AddonFileStamp.at(dest.appendingPathExtension("disabled")) == nil else {
-                    throw AddonInstallError(L("服务器文件已变化，请重新安装。"))
+                    throw AddonInstallError(L("安装期间服务器文件已更改，请重新开始安装。"))
                 }
                 // Atomic no-replace on the same volume, even if another process creates the destination.
                 guard renamex_np(temp.path, dest.path, UInt32(RENAME_EXCL)) == 0 else {

@@ -46,7 +46,7 @@ import Observation
 enum SelfUpdateChrome {
     static var title: String { L("应用更新") }
     static var autoCheck: String { L("自动检查更新") }
-    static var autoCheckHelp: String { L("启动后自动检查有没有新版本;只检查,不会自己下载或安装。") }
+    static var autoCheckHelp: String { L("启动时自动检查新版本。下载和安装需手动确认。") }
     static var downloadAndUpdate: String { L("下载并更新") }
     static var retry: String { L("重试") }
     static var cancel: String { L("取消") }
@@ -57,17 +57,17 @@ enum SelfUpdateChrome {
     static var applying: String { L("正在退出并完成更新…") }
     static var done: String { L("更新已完成,应用即将重启。") }
     static var techDetail: String { L("技术详情") }
-    static var restartNote: String { L("更新会在应用退出后完成,随后自动重新打开。") }
-    static var moveToApplications: String { L("把 CCGSL 移到「应用程序」") }
+    static var restartNote: String { L("CCGSL 将退出以完成更新，随后自动重新打开。") }
+    static var moveToApplications: String { L("将 CCGSL 复制到「应用程序」") }
     static var openApplications: String { L("打开「应用程序」") }
-    static var movedToApplications: String { L("已复制到「应用程序」,正在从那里重新打开…") }
+    static var movedToApplications: String { L("已复制到「应用程序」，正在打开新副本…") }
     static var serverRunning: String { L("有服务器正在运行,请先全部停止再更新。") }
-    static var noChecksum: String { L("这个版本的清单里没有校验和,不能自动更新,请到项目主页手动下载。") }
-    static var noSignature: String { L("这个版本的清单里没有签名,不能自动更新,请到项目主页手动下载。") }
+    static var noChecksum: String { L("更新清单缺少校验和。请从项目主页下载此版本。") }
+    static var noSignature: String { L("更新清单缺少签名。请从项目主页下载此版本。") }
     static var upToDate: String { L("已是最新版本。") }
     static var newVersionReady: String { L("发现新版本") }
     static var installFailed: String { L("更新没有完成,当前应用没有被改动。") }
-    static var rolledBack: String { L("上次更新启动失败,已自动回滚到原来的版本。") }
+    static var rolledBack: String { L("新版本未能启动，已恢复到上一版本。") }
     static var updatedTo: String { L("已更新到 ") }
     static var canceledNote: String { L("已取消,没有改动已安装的应用。") }
     static var needsRestartConfirm: String { L("现在退出应用并完成更新吗?") }
@@ -76,12 +76,12 @@ enum SelfUpdateChrome {
     static var uploadDetailTitle: String { L("校验结果") }
     /// 有服务器在跑时,更新前那条确认(判定与退出那条共用 quitDecision;文案见 suUpdateServerAskMessage)。
     static var serverStillRunning: String { L("服务器仍在运行") }
-    static var stopServersAndUpdate: String { L("先停掉服务器并继续更新") }
+    static var stopServersAndUpdate: String { L("停止服务器并更新") }
     static var notNow: String { L("暂不更新") }
     static var updateDoneTitle: String { L("更新完成") }
-    static var serversNotStopped: String { L("还有服务器没停下来,更新没有开始。请先把它们停掉再试。") }
-    static var alreadyStopped: String { L("已经停下来的:") }
-    static var notTouchedStillRunning: String { L("这次没有动它们,但还在运行:") }
+    static var serversNotStopped: String { L("更新尚未开始。请先停止仍在运行的服务器，再重新开始更新。") }
+    static var alreadyStopped: String { L("已停止：") }
+    static var notTouchedStillRunning: String { L("未请求停止且仍在运行：") }
 
     /// 页面文案语料(自检会扫「有没有内部名词 / 开发者解释性长句」)。
     static var text: [String] {
@@ -134,7 +134,7 @@ func suParseManifest(_ body: String, origin: String,
                      fallbackVersion: String = "") -> SelfUpdateManifestOutcome {
     guard let data = body.data(using: .utf8),
           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-        return .bad(L("对方返回的内容不是更新清单(要带 version 的 JSON)。"))
+        return .bad(L("更新服务返回了无效的更新清单。"))
     }
     func str(_ keys: [String]) -> String {
         for k in keys {
@@ -147,7 +147,7 @@ func suParseManifest(_ body: String, origin: String,
     var version = str(["version"])
     if version.isEmpty { version = fallbackVersion }
     guard !version.isEmpty else {
-        return .bad(L("更新清单里没写版本号。"))
+        return .bad(L("更新清单缺少版本号。"))
     }
     let sha = str(["sha256", "checksum", "sha"])
     guard suLooksLikeSHA256(sha) else {
@@ -196,7 +196,7 @@ func suSHA256Hex(path: String) -> String? {
 func suVerifySHA256(path: String, expected: String) -> SelfUpdateCheck {
     guard let got = suSHA256Hex(path: path) else {
         return SelfUpdateCheck(id: "sha256", title: L("校验和"), ok: false,
-                               detail: L("读不到下载的文件。") + " " + path)
+                               detail: L("无法读取下载的文件。") + " " + path)
     }
     let want = expected.lowercased()
     if got == want {
@@ -227,21 +227,21 @@ func suVerifyEdSignature(path: String, signatureBase64: String,
     guard let pubData = Data(base64Encoded: key),
           let pub = try? Curve25519.Signing.PublicKey(rawRepresentation: pubData) else {
         return SelfUpdateCheck(id: "ed25519", title: fw, ok: false,
-                               detail: L("应用内置的发布公钥读不出来。"))
+                               detail: L("无法读取应用内置的发布公钥。"))
     }
     guard let sigData = Data(base64Encoded: sig), sigData.count == 64 else {
         return SelfUpdateCheck(id: "ed25519", title: fw, ok: false,
-                               detail: L("清单里的签名格式不对。"))
+                               detail: L("更新清单中的签名格式无效。"))
     }
     guard let fh = FileHandle(forReadingAtPath: path) else {
-        return SelfUpdateCheck(id: "ed25519", title: fw, ok: false, detail: L("读不到下载的文件。"))
+        return SelfUpdateCheck(id: "ed25519", title: fw, ok: false, detail: L("无法读取下载的文件。"))
     }
     defer { try? fh.close() }
     // CryptoKit 的 API 只吃整块 Data:包体十几 MB,一次读入可接受(下载完这一步是低频动作)。
     let blob = (try? fh.readToEnd()) ?? Data()
     let ok = pub.isValidSignature(sigData, for: blob)
     return SelfUpdateCheck(id: "ed25519", title: fw, ok: ok,
-                           detail: ok ? L("签名有效(Ed25519)") : L("签名无效:这个包不是发布方签的,或者内容被改过。"))
+                           detail: ok ? L("签名有效(Ed25519)") : L("更新包签名无效。发布方不匹配或文件内容已更改。"))
 }
 
 /// 同步跑一个系统工具(codesign / spctl / lsregister …)。
@@ -287,7 +287,7 @@ func suCodeSignVerdict(stagedApp: String, currentApp: String) -> SelfUpdateCheck
     let verify = suRunTool("/usr/bin/codesign", ["--verify", "--deep", "--strict", "--verbose=2", stagedApp])
     guard verify.status == 0 else {
         return SelfUpdateCheck(id: "codesign", title: title, ok: false,
-                               detail: L("新版本的签名校验没通过:") + " "
+                               detail: L("新版本的应用签名验证失败：") + " "
                                    + verify.out.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
     }
     let dvNew = suRunTool("/usr/bin/codesign", ["-dv", "--verbose=4", stagedApp])
@@ -362,7 +362,7 @@ func suVersionVerdict(stagedApp: String, expected: String) -> SelfUpdateCheck {
     let got = suReadBundleVersion(stagedApp)
     if got.isEmpty {
         return SelfUpdateCheck(id: "version", title: title, ok: false,
-                               detail: L("读不到新版本的版本号。"))
+                               detail: L("无法读取新版本的版本号。"))
     }
     if updateVersionCompare(manifest: got, current: expected) == 0 {
         return SelfUpdateCheck(id: "version", title: title, ok: true, detail: "version=" + got)
@@ -408,7 +408,7 @@ func suLocationMessage(_ v: SelfUpdateLocation) -> String {
     case .ok:
         return ""
     case .translocated:
-        return L("这个应用现在是从一个临时位置运行的,没法在原地更新。请先把 CCGSL 拖进「应用程序」文件夹,再从那里打开。")
+        return L("CCGSL 正从临时位置运行。请将其拖入「应用程序」文件夹，再打开以继续更新。")
     case .notWritable(let dir):
         return L("没有权限改动 ") + dir + L(" 里的应用。请把 CCGSL 拖进「应用程序」,或给这个位置写权限后再更新。")
     case .outsideApplications(let dir):
@@ -517,12 +517,12 @@ func suUpdateStopTimeoutMessage(attempted: [String], stillRunning: [String],
 /// 更新会把应用关掉再换上新版本,那些服务器会一起停掉;继续 = 先逐台正常停止,再开始下载。
 func suUpdateServerAskMessage(running: [String]) -> String {
     let shown = running.prefix(kQuitConfirmMaxListed).map { quitConfirmDisplayName($0) }
-    var text = L("更新会把应用关掉再换上新版本,正在运行的服务器会一起停掉:")
+    var text = L("更新需要退出 CCGSL，并先停止以下服务器：")
     for n in shown { text += "\n• " + n }
     if running.count > kQuitConfirmMaxListed {
         text += "\n" + L("等 ") + "\(running.count)" + L(" 台")
     }
-    text += "\n\n" + L("继续会先按正常流程逐台停止这些服务器,然后开始下载新版本。")
+    text += "\n\n" + L("继续后将逐台正常停服，全部停止后开始下载更新。")
     return text
 }
 
@@ -825,14 +825,14 @@ final class SuDownloader: NSObject, URLSessionDownloadDelegate {
         let fm = FileManager.default
         try? fm.removeItem(atPath: dest)
         if let http = downloadTask.response as? HTTPURLResponse, http.statusCode >= 400 {
-            finish(.failure(L("对方服务器返回了异常状态(对方返回 ") + "\(http.statusCode)" + ")"))
+            finish(.failure(L("下载服务器返回了意外状态 (代码 ") + "\(http.statusCode)" + ")"))
             return
         }
         do {
             try fm.moveItem(at: location, to: URL(fileURLWithPath: dest))
             finish(.success(dest))
         } catch {
-            finish(.failure(L("下载的文件没存下来:") + " " + error.localizedDescription))
+            finish(.failure(L("无法保存下载的文件：") + " " + error.localizedDescription))
         }
     }
 
@@ -845,13 +845,13 @@ final class SuDownloader: NSObject, URLSessionDownloadDelegate {
         if let e = error as NSError? {
             if e.code == NSURLErrorCancelled { finish(.canceled); return }
             failed = true
-            var reason = L("下载中断:数据没传完就断了。")
+            var reason = L("下载中断，文件未接收完整。")
             switch e.code {
-            case NSURLErrorTimedOut: reason = L("下载超时:对方一直没有回应。")
+            case NSURLErrorTimedOut: reason = L("下载超时，服务器未及时响应。")
             case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed:
                 reason = L("域名解析失败:找不到下载地址对应的服务器。")
-            case NSURLErrorCannotConnectToHost: reason = L("连接被拒绝:对方没有响应这个端口。")
-            case NSURLErrorNetworkConnectionLost: reason = L("连接中断:数据没传完就断了。")
+            case NSURLErrorCannotConnectToHost: reason = L("无法连接下载服务器。")
+            case NSURLErrorNetworkConnectionLost: reason = L("连接中断，文件未接收完整。")
             case NSURLErrorNotConnectedToInternet: reason = L("网络不可用。")
             default: break
             }
@@ -885,7 +885,7 @@ func suUnpackPackage(file: String, kind: SuPackageKind, into dir: String) -> (ok
     case .zip:
         let r = suRunTool("/usr/bin/ditto", ["-x", "-k", "--sequesterRsrc", file, dir])
         if r.status != 0 {
-            return (false, "", L("压缩包解不开:") + " " + r.out.prefix(300).description)
+            return (false, "", L("无法解压更新包：") + " " + r.out.prefix(300).description)
         }
     case .dmg:
         let mp = dir + "/mnt"
@@ -893,7 +893,7 @@ func suUnpackPackage(file: String, kind: SuPackageKind, into dir: String) -> (ok
         let a = suRunTool("/usr/bin/hdiutil",
                           ["attach", "-nobrowse", "-readonly", "-mountpoint", mp, file])
         if a.status != 0 {
-            return (false, "", L("安装包打不开:") + " " + a.out.prefix(300).description)
+            return (false, "", L("无法打开更新磁盘映像：") + " " + a.out.prefix(300).description)
         }
         defer { _ = suRunTool("/usr/bin/hdiutil", ["detach", "-quiet", mp]) }
         if let names = try? fm.contentsOfDirectory(atPath: mp) {
@@ -903,12 +903,12 @@ func suUnpackPackage(file: String, kind: SuPackageKind, into dir: String) -> (ok
                 try? fm.removeItem(atPath: dst)
                 let r = suRunTool("/usr/bin/ditto", [src, dst])
                 if r.status != 0 {
-                    return (false, "", L("应用没拷出来:") + " " + r.out.prefix(300).description)
+                    return (false, "", L("无法从更新包复制应用：") + " " + r.out.prefix(300).description)
                 }
             }
         }
     case .unknown:
-        return (false, "", L("这个更新包的类型不认识(只支持 zip 与 dmg)。"))
+        return (false, "", L("更新包格式不受支持。自动更新仅支持 ZIP 和 DMG 文件。"))
     }
     // 找一层内的 .app
     func appsIn(_ d: String) -> [String] {
@@ -926,10 +926,10 @@ func suUnpackPackage(file: String, kind: SuPackageKind, into dir: String) -> (ok
         }
     }
     guard let app = found.first else {
-        return (false, "", L("更新包里没有应用。"))
+        return (false, "", L("更新包中未找到应用。"))
     }
     if found.count > 1 {
-        return (false, "", L("更新包里不止一个应用,不敢乱挑。"))
+        return (false, "", L("更新包包含多个应用，无法确定要安装哪一个。"))
     }
     return (true, app, "unpacked=" + app)
 }
@@ -1623,13 +1623,13 @@ private func suAssetGate(_ a: SelfUpdateAsset, current: String, publicKey: Strin
                                     needsMove: false, locationNote: note)
     }
     if a.url.isEmpty {
-        return SelfUpdateGateResult(ok: false, reason: L("这个版本的清单里没有下载地址,请到项目主页手动下载。"),
+        return SelfUpdateGateResult(ok: false, reason: L("更新清单缺少下载地址。请从项目主页下载此版本。"),
                                     detail: "origin=" + a.origin, needsMove: false, locationNote: note)
     }
     if let u = URL(string: a.url), u.scheme?.lowercased() == "https" { }
     else if let u = URL(string: a.url), u.host == "127.0.0.1" || u.host == "localhost" { }
     else {
-        return SelfUpdateGateResult(ok: false, reason: L("更新地址不是 https,出于安全考虑不下载。"),
+        return SelfUpdateGateResult(ok: false, reason: L("更新地址必须使用 HTTPS，已停止下载。"),
                                     detail: a.url, needsMove: false, locationNote: note)
     }
     return SelfUpdateGateResult(ok: true, reason: "", detail: "", needsMove: false, locationNote: note)
@@ -2347,7 +2347,7 @@ final class SelfUpdateModel {
             return
         }
         guard let url = URL(string: asset.url) else {
-            fail(L("更新地址的格式不对。"), detail: asset.url)
+            fail(L("更新地址格式无效。"), detail: asset.url)
             return
         }
         // ⑤ 下载
@@ -2457,7 +2457,7 @@ final class SelfUpdateModel {
             try? FileManager.default.removeItem(atPath: staged)
             try FileManager.default.moveItem(atPath: unpacked.app, toPath: staged)
         } catch {
-            fail(L("没能把新版本放到替换位置:") + " " + error.localizedDescription, detail: work)
+            fail(L("无法将新版本移入更新暂存位置：") + " " + error.localizedDescription, detail: work)
             return
         }
         let ready = work + "/ready.json"
@@ -2482,7 +2482,7 @@ final class SelfUpdateModel {
             try suHelperScript(job: job).write(toFile: script, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
         } catch {
-            fail(L("没能准备替换脚本:") + " " + error.localizedDescription, detail: work)
+            fail(L("无法准备更新脚本：") + " " + error.localizedDescription, detail: work)
             return
         }
         // ⑧ 交棒前**最后一道**:下载/校验/落位这几秒到几分钟里,用户完全可能又开了一台服务器。
@@ -2512,7 +2512,7 @@ final class SelfUpdateModel {
         guard suSpawnHelper(scriptPath: script) else {
             // 说明已经写下、但这次没交棒:收拾干净(不让一段"没发生过的更新"的说明留在盘上)。
             try? FileManager.default.removeItem(atPath: suReleaseNotesPath())
-            fail(L("没能启动替换助手,更新已中止。"), detail: script)
+            fail(L("无法启动更新助手，更新已中止。"), detail: script)
             return
         }
         helperHandedOff = true   // 待办记录从此归助手管(它每条路径末尾都会删)
@@ -2616,12 +2616,12 @@ func suRepoFindManifestAttachment(json: String, source: UpdateSource, only want:
     -> (attachment: (tag: String, version: String, url: String)?, why: String?) {
     guard let data = json.data(using: .utf8),
           let root = try? JSONSerialization.jsonObject(with: data) else {
-        return (nil, L("没能读到项目的发行版列表。"))
+        return (nil, L("无法读取发行版列表。"))
     }
     let items: [Any]
     if let obj = root as? [String: Any], let rel = obj["releases"] { items = (rel as? [Any]) ?? [] }
     else if let arr = root as? [Any] { items = arr }
-    else { return (nil, L("对方返回的内容不是发行版列表。")) }
+    else { return (nil, L("更新服务返回的发行版列表格式无效。")) }
     if items.isEmpty { return (nil, L("项目还没有发布任何版本。")) }
     var best: (tag: String, version: String, url: String)?
     for raw in items {
@@ -3164,7 +3164,7 @@ func selfUpdateSelfTest() -> Never {
     check("更新前计划:确认框的正文点名要停的服务器 + 说清后果(不出现内部名词)",
           { let m = suUpdateServerAskMessage(running: ["甲服", "乙服"])
             return m.contains("甲服") && m.contains("乙服")
-                && m.contains("更新会把应用关掉再换上新版本")
+                && m.contains("更新需要退出 CCGSL")
                 && !AiTaskChrome.hasInternalNoun(m) }())
     // 门槛这一条是**兜底**:就算有人绕过上面的确认,交棒前的闸仍然拦得住(见 ④ 那两条)。
     check("更新前门槛:服务器没停净时,交棒闸照样拦住(确认不是唯一一道)",

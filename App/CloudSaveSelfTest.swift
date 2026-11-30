@@ -188,7 +188,7 @@ func cloudsaveTest(serverBase: String) -> Never {
           badLogCases.joined(separator: " | "))
 
     print("\n-- §8-F14 文案词表 --")
-    let cloudKeys = ["云存档", "账号", "云端备份", "立即备份", "登录 / 注册", "刷新用量", "登出",
+    let cloudKeys = ["云存档", "账号", "云端备份", "立即备份", "登录 / 注册", "刷新用量", "退出登录",
                      "刷新列表", "立即上传", "取消", "改名", "删除", "重新扫描"]
     // ⚠ 判据与 `--ui-sweep-test` 同一口径:这些中文串**必须在 kEnTable 里有英文**。
     // 这里用 L() 的返回值判断(语言为 zh_CN 时恒等,所以直接问表:enTableLookupForTest)。

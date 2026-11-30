@@ -257,9 +257,9 @@ func cloudIsKnownPath(_ pathNoQuery: String) -> Bool {
 
 /// 已知路径上的 404 = **配置错误**(不是"接口不存在")。
 func cloudNotFoundText(_ pathNoQuery: String, _ base: CloudBase) -> String {
-    let who = (base == .account) ? "账号基址(account 域)" : "传输基址(transfer 域)"
+    let who = (base == .account) ? L("账号服务") : L("文件传输服务")
     return L("配置错误:") + pathNoQuery + L("不在当前")
-        + who + L("对应的域名上;请检查云存档的服务器地址设置(或让服务端把这条路径接上)。")
+        + who + L("对应的域名上。请联系管理员检查云存档的域名和路由配置。")
 }
 
 /// 一次请求的结果(B18;`status == 0` = 没拿到响应:超时/连不上/URL 非法)。
@@ -376,22 +376,22 @@ func cloudTooLargeText(_ r: CloudReply, partIndex: Int, declaredBytes: Int64) ->
         var s = "part_too_large: " + who + sizeText + L("超过单卷上限 ")
         s += info.partBytes > 0 ? ("\(info.partBytes)" + L(" 字节"))
                                 : L("(服务端未给出具体值)")
-        s += L(";这一卷/这一份需要缩小勾选范围或拆成多卷:请取消勾选「依赖库/版本/核心 jar」,或改用「仅存档」模式后重试。")
+        s += L("。请减少备份内容，例如在「自定义上传」中取消依赖库、版本文件或核心 JAR，再重试。")
         let lim = cloudLimitsSuffix(info)
         if !lim.isEmpty { s += " " + lim }
         return s
     }
     if info.code == "parts_too_many" {
-        var s = "parts_too_many: " + L("需要拆成更多分卷,超过服务端上限")
+        var s = "parts_too_many: " + L("所需分卷数超过服务端上限")
         if info.maxParts > 0 { s += " \(info.maxParts)" + L(" 卷") }
-        s += L(";请增大单卷大小(取消勾选「依赖库/版本/核心 jar」)后重试。")
+        s += L("。请减少备份内容，例如取消依赖库、版本文件或核心 JAR，再重试。")
         let lim = cloudLimitsSuffix(info)
         if !lim.isEmpty { s += " " + lim }
         return s
     }
     if info.code == "file_too_large" {
         return "file_too_large: " + who + sizeText
-            + L("超过服务端单文件上限;请缩小勾选范围或改用「仅存档」模式后重试。")
+            + L("超过服务端单文件大小上限。请在「自定义上传」中减少备份内容后重试。")
             + (info.message.isEmpty ? "" : (L(" 服务端说明:") + info.message))
     }
     if info.code == "quota_exceeded" {
@@ -413,13 +413,13 @@ func cloudTooLargeText(_ r: CloudReply, partIndex: Int, declaredBytes: Int64) ->
         return s
     }
     if info.code == "part_bytes_unconfigured" {
-        return "part_bytes_unconfigured: " + L("服务端未配置单卷上限,拒绝在未知上限下接收数据;请联系服务端管理员(这是配置问题,不是你的备份太大)。")
+        return "part_bytes_unconfigured: " + L("服务端未配置分卷大小上限。请联系管理员后重试。")
             + (info.message.isEmpty ? "" : (L(" 服务端说明:") + info.message))
     }
     var s = "HTTP \(info.code.isEmpty && r.status == 0 ? r.status : r.status)"
     if !info.code.isEmpty { s += " [\(info.code)]" }
     if !info.message.isEmpty { s += " " + info.message }
-    s += " " + L("这一步没有写入任何数据;可稍后重试,或联系服务端管理员核对上限配置。")
+    s += " " + L("未写入任何数据。请稍后重试，或联系管理员核对大小上限。")
     return s
 }
 
@@ -428,52 +428,52 @@ func cloudConflictText(_ r: CloudReply, partIndex: Int) -> String {
     let info = cloudParseError(r)
     let who = cloudSubjectText(partIndex)
     let scope = partIndex > 0 ? L("该卷") : L("整份")
-    let deleteAdvice = L("请在备份列表里对这份备份点「放弃并删除」,然后重新上传(云端已落的区间不可覆盖,继续重传同一个区间只会重复被拒)。")
+    let deleteAdvice = L("云端已接收的数据无法覆盖。请在备份列表中选择「放弃并删除」，然后重新上传。")
     var out = ""
     switch info.code {
     case "chunk_conflict":
-        out = "chunk_conflict: " + who + L("的某个区间在云端已用别的字节落盘 —— 同一区间不能覆盖(通常是因为本地内容在上次上传后变过,重打包后同一区间的字节不同)。") + deleteAdvice
+        out = "chunk_conflict: " + who + L("的部分数据与云端已接收的内容不一致。") + deleteAdvice
     case "parts_incomplete":
         var extra = ""
         for i in info.unfinishedParts { extra += (extra.isEmpty ? L("第 ") : "、") + "\(i)" }
         if !extra.isEmpty { extra += L(" 卷") }
         out = "parts_incomplete: " + L("还有分卷未完成") + (extra.isEmpty ? "" : (":" + extra))
-            + L(";请把这些分卷传完(或点「继续上传」)后再试整份完成。")
+            + L("。请选择「继续上传」，上传剩余分卷后再试。")
     case "completed_size_mismatch":
         out = "completed_size_mismatch: " + L("声明的总量 ") + "\(info.declaredBytes)"
-            + L(" 字节与各分卷权威大小之和 ") + "\(info.actualBytes)"
-            + L(" 字节不一致;这是客户端账目问题,请更新客户端后重试(或联系管理员)。") + deleteAdvice
+            + L(" 字节与云端记录的分卷大小之和 ") + "\(info.actualBytes)"
+            + L(" 字节不一致。请更新客户端后重试，或联系管理员。") + deleteAdvice
     case "incomplete":
-        out = "incomplete: " + who + L("还没传完")
+        out = "incomplete: " + who + L("尚未上传完成")
             + (info.message.isEmpty ? "" : ("(" + info.message + ")"))
-            + L(";请继续上传后重试(本地分片元数据已保留,下次从服务端水位续传)。")
+            + L("。本机已保留续传记录，请选择「继续上传」。")
     case "sha_mismatch", "sha256_mismatch", "storage_verify_failed":
-        out = info.code + ": " + scope + L("校验与云端按实际收到字节算出的不一致")
+        out = info.code + ": " + scope + L("校验失败，云端数据与本地记录不一致")
             + (info.message.isEmpty ? "" : (L("(服务端:") + info.message + ")")) + "。" + deleteAdvice
     case "chunk_out_of_order", "gap":
-        out = info.code + L(": 分片之间有缺口(水位必须保持连续前缀)")
+        out = info.code + L("：已上传的分片不连续")
             + (info.message.isEmpty ? "" : ("(" + info.message + ")"))
-            + L(";请从服务端 uploadedBytes 水位继续上传(点「继续上传」)。")
+            + L("。请选择「继续上传」，从云端确认的位置续传。")
     case "chunk_sha_mismatch":
-        out = "chunk_sha_mismatch: " + L("某个分片的 sha256 与请求头声明不一致(客户端算错或传输被改);已中止本次上传,本地分片元数据保留,可重试。")
+        out = "chunk_sha_mismatch: " + L("分片的 SHA-256 校验值与请求头不一致，上传已停止。续传记录已保留，可重试。")
     case "part_state", "invalid_state", "not_ready":
-        out = info.code + L(": 云端状态机拒绝了这次操作")
+        out = info.code + L("：当前备份状态不允许此操作")
             + (info.message.isEmpty ? "" : ("(" + info.message + ")"))
-            + L(";请刷新备份详情后重试;若这份备份已「就绪」说明它已经完成,不需要再传。")
+            + L("。请刷新备份状态后重试。已就绪的备份无需继续上传。")
     case "session_lost", "session_expired":
         out = info.code + L(": 上传会话已在服务端失效(服务重启或超时)")
             + (info.message.isEmpty ? "" : ("(" + info.message + ")")) + ";" + deleteAdvice
     case "part_size_conflict":
-        out = "part_size_conflict: " + who + L("在服务端已按另一个大小落过字节,这次声明的大小与它不同")
+        out = "part_size_conflict: " + who + L("在云端记录的大小与本次声明不一致")
             + L("(声明 ") + "\(info.declaredBytes)" + L(" 字节,本次 ") + "\(info.requestedBytes)"
-            + L(" 字节);这一卷不能续传,请放弃并重新上传。") + deleteAdvice
+            + L(" 字节)。此分卷无法续传。") + deleteAdvice
     case "quota_exceeded":
         out = cloudTooLargeText(r, partIndex: partIndex, declaredBytes: 0)
     default:
         out = "HTTP \(r.status)"
         if !info.code.isEmpty { out += " [\(info.code)]" }
         if !info.message.isEmpty { out += " " + info.message }
-        out += " " + L("云端拒绝了这次完成;可稍后重试,或对该备份点「放弃并删除」后重新上传。")
+        out += " " + L("云端未能确认备份完成。请稍后重试，或选择「放弃并删除」后重新上传。")
     }
     if r.status > 0, !out.contains("HTTP \(r.status)") {
         out += L("(服务端 ") + "\(r.status)" + ")"
@@ -484,13 +484,13 @@ func cloudConflictText(_ r: CloudReply, partIndex: Int) -> String {
 /// 429 文案(E10):`waitedMs` = 已经等过多少毫秒;`gaveUp` = 超过 `kRetryAfterSleepCapSec` 不再睡。
 let kCloudRetryAfterSleepCapSec = 20
 func cloudRateLimitText(_ retryAfterSec: Int, waitedMs: Int, gaveUp: Bool) -> String {
-    var s = L("服务端在限流(429)")
-    if retryAfterSec > 0 { s += L(",服务端要求等 ") + "\(retryAfterSec)" + L(" 秒") }
-    if waitedMs > 0 { s += L(";已经等过 ") + String(format: "%.1f", Double(waitedMs) / 1000.0) + L(" 秒") }
+    var s = L("请求过于频繁（HTTP 429）")
+    if retryAfterSec > 0 { s += L("，服务端要求等待 ") + "\(retryAfterSec)" + L(" 秒") }
+    if waitedMs > 0 { s += L("，已等待 ") + String(format: "%.1f", Double(waitedMs) / 1000.0) + L(" 秒") }
     if gaveUp {
-        s += L(";等待时间超过本次允许的上限,已中止(稍后重试即可,已传分片不会丢)。")
+        s += L("。等待超时，上传已停止。已上传的分片会保留，请稍后重试。")
     } else {
-        s += L(";正在等待后重试。")
+        s += L("，稍后自动重试。")
     }
     return s
 }
@@ -687,7 +687,7 @@ func cloudResolveSliceBytes(_ raw: Int64, out: inout Int64, err: inout String) -
         return true
     }
     if raw > kCloudMaxSliceBytesHardLimit {
-        err = L("服务端给出的分片大小是荒谬值(") + "\(raw)" + L(" 字节,超过 256 MiB 硬上限);已中止,请检查服务端配置。")
+        err = L("服务端返回的分片大小无效（") + "\(raw)" + L(" 字节，超过 256 MiB 上限）。上传已停止，请联系管理员检查配置。")
         return false
     }
     out = max(raw, kCloudMinChunkBytes)
@@ -733,10 +733,10 @@ func cloudCurrentToken() -> String { CloudAccountStore.load().token }
 func cloudAuthErrorText(_ r: CloudReply) -> String {
     let info = cloudParseError(r)
     switch info.code {
-    case "token_expired": return L("登录已过期,请重新登录云存档账号。")
-    case "token_revoked": return L("登录已在服务端失效(可能已在别处登出),请重新登录。")
+    case "token_expired": return L("登录已过期，请重新登录云存档账号。")
+    case "token_revoked": return L("登录会话已失效，请重新登录。")
     case "unauthorized", "":
-        return L("未登录或登录已失效,请先登录云存档账号。")
+        return L("请先登录云存档账号。")
     default:
         return L("鉴权失败:") + info.code
     }
@@ -1071,16 +1071,16 @@ final class CloudBackupStore {
             if r.status != 200 { error = cloudHttpErrorText(r); return false }
             guard let d = r.body.data(using: .utf8),
                   let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else {
-                error = L("备份列表响应不是 JSON 对象(不会清空本地历史)"); return false
+                error = L("备份列表响应格式无效，本地记录已保留。"); return false
             }
             guard let arr = o["items"] as? [Any] else {
-                error = L("备份列表响应缺少 items 数组(不会清空本地历史)"); return false
+                error = L("备份列表响应缺少 items 数组，本地记录已保留。"); return false
             }
             items.append(contentsOf: arr)
             cursor = cloudStr(o, "next")
             if cursor.isEmpty { break }
             if page + 1 == kMaxPages {
-                error = L("备份列表分页超过 ") + "\(kMaxPages)" + L(" 页;已中止(不静默截断)")
+                error = L("备份列表分页超过 ") + "\(kMaxPages)" + L(" 页，已停止读取。")
                 return false
             }
         }
@@ -1093,7 +1093,7 @@ final class CloudBackupStore {
         }
         root[CloudBackupStore.kRootKeyBackups] = arr
         root["version"] = CloudBackupStore.kFileVersion
-        if !saveLocked(root) { error = L("本地云备份清单写不进去"); return false }
+        if !saveLocked(root) { error = L("无法保存本地备份清单"); return false }
         return true
     }
 
@@ -1102,7 +1102,7 @@ final class CloudBackupStore {
     func renameOnServer(_ id: String, _ newName: String, _ error: inout String) -> Bool {
         error = ""
         let name = CloudBackupStore.sanitizeName(newName)
-        if name.isEmpty { error = L("名字长度必须在 1..80 个字符之间。"); return false }
+        if name.isEmpty { error = L("备份名称须为 1 至 80 个字符。"); return false }
         let token = cloudCurrentToken()
         if token.isEmpty { error = L("未登录云存档账号"); return false }
         guard let d = try? JSONSerialization.data(withJSONObject: ["name": name]) else {

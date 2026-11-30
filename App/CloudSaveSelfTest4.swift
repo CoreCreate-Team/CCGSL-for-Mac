@@ -105,8 +105,8 @@ func cs4Run(check check3: (String, Bool, String) -> Void, serverName: String, se
     check("H7 · 非压缩包 ⇒ 闸门 fail-closed(拒绝)", !gateOk)
     check("H7 · 而且错误前缀是 `archive_unreadable:`(不是 `credential_blocked:`)",
           gateErr.hasPrefix(kCloudArchiveUnreadablePrefix), String(gateErr.prefix(60)))
-    check("H7 · 文案点明「这不是凭据问题」(用户不会去翻自己的配置文件)",
-          gateErr.contains("这不是凭据问题"), String(gateErr.prefix(80)))
+    check("H7 · 提示指出压缩包读取失败，并提供格式或文件名编码排查指引",
+          gateErr.contains(L("归档工具无法读取备份，上传已停止。请检查压缩包格式和文件名编码。")), String(gateErr.prefix(80)))
     try? FileManager.default.removeItem(atPath: notAZip)
     // ⑤ 恶意包在裸环境里**仍然**被拒(H1 的 fail-closed 不因环境而放松)
     let evil = csTestEnv("CCGSL_CLOUDSAVE_TEST_EVIL_ZIP")

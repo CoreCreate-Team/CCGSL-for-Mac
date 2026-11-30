@@ -22,13 +22,13 @@ func resolveBackupDirectory(configured: String, dataRoot: String) -> BackupDirRe
     let raw = configured.trimmingCharacters(in: .whitespacesAndNewlines)
     if raw.isEmpty {
         guard !dataRoot.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return .error(L("还没选备份目录,应用的默认位置也读不到,无法确定备份位置"))
+            return .error(L("默认备份位置不可用，请选择备份文件夹。"))
         }
         return .ok((dataRoot as NSString).appendingPathComponent("Backups"))
     }
     let expanded = (raw as NSString).expandingTildeInPath
     guard expanded.hasPrefix("/") else {
-        return .error(L("备份目录要填绝对路径(例如 /Users/你的名字/Backups)"))
+        return .error(L("请输入备份文件夹的绝对路径，例如 /Users/用户名/Backups。"))
     }
     return .ok(expanded)
 }
@@ -38,12 +38,12 @@ func ensureBackupDirectory(_ path: String) -> String? {
     let fm = FileManager.default
     var isDir: ObjCBool = false
     if fm.fileExists(atPath: path, isDirectory: &isDir) {
-        guard isDir.boolValue else { return L("这个位置是一个文件,不是文件夹:") + path }
+        guard isDir.boolValue else { return L("所选路径指向文件，请选择文件夹：") + path }
     } else {
         do {
             try fm.createDirectory(atPath: path, withIntermediateDirectories: true)
         } catch {
-            return L("建不了备份目录:") + path + "(" + error.localizedDescription + ")"
+            return L("无法创建备份文件夹：") + path + " — " + error.localizedDescription
         }
     }
     // 真写一个探针文件:只读挂载 / ACL 只读时 isWritableFile 会误报可写。
@@ -52,7 +52,7 @@ func ensureBackupDirectory(_ path: String) -> String? {
         try Data([0x30]).write(to: URL(fileURLWithPath: probe))
         try? fm.removeItem(atPath: probe)
     } catch {
-        return L("备份目录写不进东西:") + path + "(" + error.localizedDescription + ")"
+        return L("无法写入备份文件夹：") + path + " — " + error.localizedDescription
     }
     return nil
 }
@@ -148,7 +148,7 @@ func runServerBackup(serverName: String, serverDir: String, scope: ServerBackupS
         r.backupDir = dir
     }
     if backupDirInsideServer(r.backupDir, serverDir: serverDir) {
-        r.error = L("备份目录不能放在这台服务器的目录里面(备份会连同自己一起打包):") + r.backupDir
+        r.error = L("请选择服务器目录以外的备份位置，以免将备份文件自身打包。当前位置：") + r.backupDir
         return r
     }
 
@@ -156,7 +156,7 @@ func runServerBackup(serverName: String, serverDir: String, scope: ServerBackupS
     case .saves:
         let dirs = backupSaveDirs(serverDir: serverDir)
         guard !dirs.isEmpty else {
-            r.error = L("没有找到存档目录(这台服务器可能还没生成过世界)")
+            r.error = L("未找到世界存档目录。请确认服务器已生成世界。")
             return r
         }
         r.members = dirs
@@ -169,7 +169,7 @@ func runServerBackup(serverName: String, serverDir: String, scope: ServerBackupS
         backupZipName(serverName: serverName, scope: scope, stamp: stamp))
     r.zipPath = zipPath
     if FileManager.default.fileExists(atPath: zipPath) {
-        r.error = L("同一次备份已经存在,没有覆盖:") + zipPath
+        r.error = L("同名备份已存在，原文件已保留：") + zipPath
         return r
     }
     let total = max(1, r.members.reduce(0) { $0 + countFilesRecursive((serverDir as NSString).appendingPathComponent($1)) })
@@ -184,7 +184,7 @@ func runServerBackup(serverName: String, serverDir: String, scope: ServerBackupS
         do {
             try pr.run()
         } catch {
-            r.error = L("备份失败:系统打包工具没能启动")
+            r.error = L("无法启动系统归档工具，备份失败。")
             return r
         }
         pr.waitUntilExit()
@@ -192,8 +192,8 @@ func runServerBackup(serverName: String, serverDir: String, scope: ServerBackupS
             let raw = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
             let detail = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             try? FileManager.default.removeItem(atPath: zipPath)
-            r.error = L("备份失败(打包退出码 ") + "\(pr.terminationStatus))"
-                + (detail.isEmpty ? "" : ":" + String(detail.prefix(160)))
+            r.error = L("归档失败，工具退出码：") + String(pr.terminationStatus)
+                + (detail.isEmpty ? "" : " — " + String(detail.prefix(160)))
             return r
         }
         done += countFilesRecursive((serverDir as NSString).appendingPathComponent(member))
@@ -203,11 +203,11 @@ func runServerBackup(serverName: String, serverDir: String, scope: ServerBackupS
     // 落盘核对:文件真在、真不是 0 字节,才叫成功
     guard let attrs = try? FileManager.default.attributesOfItem(atPath: zipPath),
           let size = attrs[.size] as? Int64 else {
-        r.error = L("备份文件没有落盘:") + zipPath
+        r.error = L("无法读取生成的备份文件：") + zipPath
         return r
     }
     guard size > 0 else {
-        r.error = L("备份文件是空的(0 字节),没有当成成功:") + zipPath
+        r.error = L("备份失败，生成的文件为 0 字节：") + zipPath
         return r
     }
     r.ok = true

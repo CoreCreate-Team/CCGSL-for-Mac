@@ -80,15 +80,15 @@ func cloudParseDigits(_ raw: String, clampTo hi: Int) -> (value: Int, clamped: B
 
 func cloudScheduleNumbers(intervalText: String, keepText: String) -> CloudScheduleNumbers {
     guard let iv = cloudParseDigits(intervalText, clampTo: CloudScheduleLimit.intervalMax) else {
-        return .rejected(note: L("间隔分钟只能是 0~1440 的整数;这次改动没有保存。"))
+        return .rejected(note: L("请输入 0 至 1440 的整数作为备份间隔。设置未保存。"))
     }
     guard let kc = cloudParseDigits(keepText, clampTo: CloudScheduleLimit.keepMax) else {
-        return .rejected(note: L("保留份数只能是 0~1000 的整数;这次改动没有保存。"))
+        return .rejected(note: L("保留份数须为 0 至 1000 的整数。设置未保存。"))
     }
     var note = ""
-    if iv.clamped { note = L("间隔分钟最大 1440,已按 1440 保存。") }
-    if kc.clamped { note = note.isEmpty ? L("保留份数最大 1000,已按 1000 保存。")
-                                        : L("间隔分钟与保留份数都超过了上限,已按各自的最大值保存。") }
+    if iv.clamped { note = L("备份间隔已按上限 1440 分钟保存。") }
+    if kc.clamped { note = note.isEmpty ? L("保留份数已按上限 1000 份保存。")
+                                        : L("备份间隔和保留份数已分别按上限 1440 分钟和 1000 份保存。") }
     return .ok(interval: iv.value, keep: kc.value, note: note)
 }
 
@@ -181,7 +181,7 @@ final class CloudSaveModel: ObservableObject {
             } else if outcome.cancelled {
                 self.loginStatus = outcome.error
             } else {
-                self.loginStatus = (outcome.timedOut ? L("浏览器登录未完成:") : L("浏览器登录失败: ")) + outcome.error
+                self.loginStatus = (outcome.timedOut ? L("浏览器登录未完成：") : L("浏览器登录失败：")) + outcome.error
             }
         })
         loggingIn = started
@@ -199,8 +199,8 @@ final class CloudSaveModel: ObservableObject {
         let confirmed = cloudSaveLogout()
         auth = cloudAuthState()
         quota = CloudQuotaInfo()
-        loginStatus = confirmed ? L("已登出云存档账号。")
-                                : L("已在本地登出(服务端未确认,本地凭据已删除)。")
+        loginStatus = confirmed ? L("已退出云存档账号。")
+                                : L("已清除本机登录凭据。服务端未确认退出。")
     }
 
     func refreshQuota() {
@@ -219,7 +219,7 @@ final class CloudSaveModel: ObservableObject {
                     self.quota = CloudQuotaInfo()
                     self.quotaError = cloudAuthErrorText(r)
                 } else {
-                    self.quotaError = L("读取云端用量失败: ") + q.error
+                    self.quotaError = L("无法读取云端用量：") + q.error
                 }
             }
         }
@@ -259,7 +259,7 @@ final class CloudSaveModel: ObservableObject {
         guard let t = renameTarget else { return }
         let name = CloudBackupStore.sanitizeName(renameText)
         if name.isEmpty {
-            listError = L("名字长度必须在 1..80 个字符之间。")
+            listError = L("备份名称须为 1 至 80 个字符。")
             return
         }
         var err = ""
@@ -275,7 +275,7 @@ final class CloudSaveModel: ObservableObject {
     func beginRestore(_ rec: CloudBackupRecord) {
         guard !busy, restoreRecord == nil else { return }
         guard auth == .ready else {
-            listError = L("未登录或登录已失效,请先登录云存档账号。")
+            listError = L("请先登录云存档账号。")
             return
         }
         restoreTarget = rec.server.isEmpty ? rec.name : rec.server
@@ -292,7 +292,7 @@ final class CloudSaveModel: ObservableObject {
             return
         }
         guard auth == .ready else {
-            restoreResult = L("未登录或登录已失效,请先登录云存档账号。")
+            restoreResult = L("请先登录云存档账号。")
             return
         }
         restoreBusy = true
@@ -403,7 +403,7 @@ final class CloudSaveModel: ObservableObject {
             Task { @MainActor in
                 self.listBusy = false
                 if r.ok {
-                    self.lastResult = L("继续上传完成。")
+                    self.lastResult = L("续传完成。")
                     self.refreshList()
                 } else {
                     // `no_local_plan:` / `bad_local_plan:` 前缀是**判据**:这两种情况**绝不假装续传**,
@@ -426,7 +426,7 @@ final class CloudSaveModel: ObservableObject {
         _ = cloudRemoveUploadMeta(rec.id)
         cloudSweepOwnTempDirs()
         if ok {
-            lastResult = L("已放弃这个未完成的备份,已上传的分卷不会保留;我们自己的配额账本已释放。")
+            lastResult = L("未完成的备份及已上传分卷已删除，占用的云存档配额已释放。")
         } else {
             listError = L("删除失败: ") + err
         }
@@ -459,10 +459,10 @@ final class CloudSaveModel: ObservableObject {
 
     func refreshSchedulerStatus() {
         lastResult = L("上次运行: ")
-            + (CloudBackupStore.shared.lastRunText().isEmpty ? L("(还没有运行过)")
+            + (CloudBackupStore.shared.lastRunText().isEmpty ? L("尚未运行")
                                                              : CloudBackupStore.shared.lastRunText())
             + " · " + L("下次运行: ")
-            + (CloudScheduler.shared.nextRunText().isEmpty ? L("(未启用)")
+            + (CloudScheduler.shared.nextRunText().isEmpty ? L("未启用")
                                                            : CloudScheduler.shared.nextRunText())
     }
 
@@ -483,11 +483,11 @@ final class CloudSaveModel: ObservableObject {
     func runBackup(mode: CloudUploadMode, names: [String]) {
         guard !busy, restoreRecord == nil else { return }
         if auth != .ready {
-            lastError = L("请先在上面的「账号」区登录,再上传到云端。")
+            lastError = L("请在「账号」中登录后再上传备份。")
             return
         }
         guard !names.isEmpty else {
-            lastError = L("请先勾选至少一个要备份的服务器。")
+            lastError = L("请至少选择一台服务器。")
             return
         }
         writeSelectionToConfig()
@@ -495,7 +495,7 @@ final class CloudSaveModel: ObservableObject {
         cancellingBackup = false
         lastError = ""
         lastResult = ""
-        progressPhase = L("开始备份…")
+        progressPhase = L("正在准备备份…")
         progressPercent = 0
         progressDetail = ""
         let cancellation = PassportLoginCancelFlag()
@@ -537,9 +537,9 @@ final class CloudSaveModel: ObservableObject {
                 self.cancellingBackup = false
                 self.reloadRecords()
                 self.refreshQuota()
-                var s = L("云备份结束:成功 ") + "\(okCount)/\(names.count)"
-                if !lastErr.isEmpty { s += L(";最近一次失败: ") + lastErr }
-                if anyCancelled { s += L("(已取消,未处理的服务器没有上传)") }
+                var s = L("备份结束，成功 ") + "\(okCount)/\(names.count)"
+                if !lastErr.isEmpty { s += L("。最近一次失败：") + lastErr }
+                if anyCancelled { s += L("。操作已取消，其余服务器未上传。") }
                 self.lastResult = s
             }
         }
@@ -549,7 +549,7 @@ final class CloudSaveModel: ObservableObject {
         guard let backupCancel else { return }
         backupCancel.cancel()
         cancellingBackup = true
-        progressPhase = L("正在取消:当前分片结束后停止。")
+        progressPhase = L("正在取消，当前分片完成后将停止上传。")
     }
 }
 
@@ -557,10 +557,10 @@ final class CloudSaveModel: ObservableObject {
 /// UI 只显示本地化文案(§F6)。
 func cloudProgressText(_ phase: String) -> String {
     switch phase {
-    case "pack": return L("正在压缩打包…")
+    case "pack": return L("正在压缩备份文件…")
     case "hash": return L("正在计算校验值…")
     case "upload": return L("正在上传到云端…")
-    case "retry": return L("正在等待服务端重试…")
+    case "retry": return L("正在等待重试…")
     case "complete": return L("正在等待服务端校验…")
     case "download": return L("正在从云端下载…")
     case "extract": return L("正在解压备份包…")
@@ -591,7 +591,7 @@ struct CloudSavePage: View {
                 // 0) 标题区
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L("云存档")).font(.system(size: 28, weight: .semibold))
-                    Text(L("把服务器存档备份到云端:登录后可查看云端备份、恢复、改名与删除,也可以立刻把选中的服务器打包上传。"))
+                    Text(L("登录后可备份或恢复服务器存档，并管理已有备份。"))
                         .font(.callout).foregroundStyle(.secondary)
                 }
 
@@ -629,11 +629,11 @@ struct CloudSavePage: View {
                             Text(L("核心文件补齐")).font(.headline)
                             Text(m.handoffText).font(.callout)
                             HStack {
-                                Button(L("去补齐核心文件")) {
+                                Button(L("打开服务器管理")) {
                                     // 显式触发:跳到「服务器管理」,由那里的安装/修复流程补齐
                                     gCloudHandoffRequest = m.handoffServer
                                 }
-                                Button(L("重新扫描(补齐后这条会自动消失)")) {
+                                Button(L("检查核心文件")) {
                                     let dir = cloudServerDirPath(m.handoffServer)
                                     let core = cloudServerCoreJarName(m.handoffServer)
                                     if cloudPreStartMissing(targetDir: dir, coreFileName: core).isEmpty {
@@ -641,7 +641,7 @@ struct CloudSavePage: View {
                                     }
                                 }
                             }
-                            Text(L("这条入口本身不下载任何东西;补齐动作要你点按钮才会开始。"))
+                            Text(L("在「服务器管理」中安装或修复核心后，可返回此处检查。"))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -694,7 +694,7 @@ struct CloudSavePage: View {
 
     private var restoreSheet: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(m.restorePreview == nil ? L("选择恢复目标") : L("恢复前请过一眼"))
+            Text(m.restorePreview == nil ? L("选择恢复目标") : L("确认恢复内容"))
                 .font(.headline)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -800,9 +800,9 @@ struct CloudSavePage: View {
         case .notLoggedIn, .expired:
             VStack(alignment: .leading, spacing: 6) {
                 if m.auth == .expired {
-                    Text(L("登录已过期,请重新登录云存档账号。")).foregroundStyle(.orange)
+                    Text(L("登录已过期，请重新登录云存档账号。")).foregroundStyle(.orange)
                 } else {
-                    Text(L("还没有登录。登录会在系统浏览器里完成,请在那里输入手机号与短信验证码。"))
+                    Text(L("请在系统浏览器中使用手机号和短信验证码登录。"))
                         .foregroundStyle(.secondary)
                 }
                 HStack {
@@ -832,7 +832,7 @@ struct CloudSavePage: View {
                 }
                 HStack {
                     Button(L("刷新用量")) { m.refreshQuota() }
-                    Button(L("登出")) { m.doLogout() }
+                    Button(L("退出登录")) { m.doLogout() }
                 }
             }
         }
@@ -844,13 +844,13 @@ struct CloudSavePage: View {
             if m.listBusy { ProgressView().controlSize(.small) }
         }
         if m.records.isEmpty {
-            Text(m.listBusy ? L("正在读取云端备份…") : L("云端还没有备份。")).foregroundStyle(.secondary)
+            Text(m.listBusy ? L("正在读取云端备份…") : L("暂无云端备份。")).foregroundStyle(.secondary)
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(m.records, id: \.id) { rec in
                     HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            let displayName: String = rec.name.isEmpty ? L("(未命名备份)") : rec.name
+                            let displayName: String = rec.name.isEmpty ? L("未命名备份") : rec.name
                             let meta: String = L("服务器: ") + rec.server + " · "
                                 + cloudStateText(rec.state) + " · " + cloudSizeText(rec.sizeBytes)
                             Text(displayName).font(.body)
@@ -876,11 +876,11 @@ struct CloudSavePage: View {
                 }
             }
             if !m.deleteNote.isEmpty {
-                Text(L("备份已从云端删除,我们自己的配额账本已经释放。")).font(.caption)
+                Text(L("云端备份已删除，占用的云存档配额已释放。")).font(.caption)
                     .foregroundStyle(.secondary)
                 Text(m.deleteNote).font(.caption2).foregroundStyle(.secondary)
             } else if !m.records.isEmpty {
-                Text(L("删除会立即释放我们自己的配额账本;123 云盘平台侧的容量要等你在 123 云盘客户端清空回收站后才真正释放。"))
+                Text(L("删除备份会立即释放云存档配额。要释放 123 云盘的空间，还需在其客户端清空回收站。"))
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }
@@ -892,14 +892,14 @@ struct CloudSavePage: View {
                 Button(L("确定")) { m.commitRename() }
                 Button(L("取消")) { m.renameTarget = nil }
             }
-            Text(L("名字长度 1..80 个字符,不能包含控制字符。")).font(.caption2).foregroundStyle(.secondary)
+            Text(L("备份名称须为 1 至 80 个字符，不能包含控制字符。")).font(.caption2).foregroundStyle(.secondary)
         }
     }
 
     @ViewBuilder private var immediateSection: some View {
-        Text(L("选择要备份的服务器(可多选)")).font(.callout)
+        Text(L("选择要备份的服务器（可多选）")).font(.callout)
         if m.servers.isEmpty {
-            Text(L("还没有服务器。")).foregroundStyle(.secondary)
+            Text(L("暂无服务器。")).foregroundStyle(.secondary)
         } else {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 8)],
                       alignment: .leading, spacing: 6) {
@@ -922,14 +922,14 @@ struct CloudSavePage: View {
         // 8 个勾选(**真的写配置,也真的决定包里的东西** —— 不是预设贴纸)
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 8)],
                   alignment: .leading, spacing: 4) {
-            Toggle(L("存档(世界数据)"), isOn: $m.sel.includeWorlds)
-            Toggle(L("模组(mods/)"), isOn: $m.sel.includeMods)
-            Toggle(L("插件(plugins/)"), isOn: $m.sel.includePlugins)
-            Toggle(L("服务器配置(config/)"), isOn: $m.sel.includeConfig)
-            Toggle(L("依赖库(libraries/,体积大,可重新下载)"), isOn: $m.sel.includeLibraries)
-            Toggle(L("版本文件(versions/,体积大,可重新下载)"), isOn: $m.sel.includeVersions)
-            Toggle(L("核心 jar(server.jar 本体,可重新下载)"), isOn: $m.sel.includeCoreJar)
-            Toggle(L("运行中的数据(打开后备份可能不一致)"), isOn: $m.sel.includeRunningData)
+            Toggle(L("世界存档"), isOn: $m.sel.includeWorlds)
+            Toggle(L("模组（mods/）"), isOn: $m.sel.includeMods)
+            Toggle(L("插件（plugins/）"), isOn: $m.sel.includePlugins)
+            Toggle(L("服务器配置（config/）"), isOn: $m.sel.includeConfig)
+            Toggle(L("依赖库（libraries/，体积较大，可重新下载）"), isOn: $m.sel.includeLibraries)
+            Toggle(L("版本文件（versions/，体积较大，可重新下载）"), isOn: $m.sel.includeVersions)
+            Toggle(L("核心 JAR（server.jar，可重新下载）"), isOn: $m.sel.includeCoreJar)
+            Toggle(L("运行中的数据（可能导致备份不一致）"), isOn: $m.sel.includeRunningData)
         }
         .onChange(of: m.sel.includeWorlds) { _, _ in m.writeSelectionToConfig() }
         .onChange(of: m.sel.includeMods) { _, _ in m.writeSelectionToConfig() }
@@ -941,9 +941,9 @@ struct CloudSavePage: View {
         .onChange(of: m.sel.includeRunningData) { _, _ in m.writeSelectionToConfig() }
         Text(cloudFilterSummary(m.sel)).font(.caption).foregroundStyle(.secondary)
         HStack {
-            Button(L("把这套预设套用到所选服务器")) { m.applyPresetToSelectedServers() }
+            Button(L("将预设应用到所选服务器")) { m.applyPresetToSelectedServers() }
                 .disabled(m.selectedServers.isEmpty)
-            Text(L("每台服务器的实际内容以卡片上的「备份内容…」为准,自动备份也按那一份跑。"))
+            Text(L("自定义上传和自动备份均使用各服务器的「备份内容」设置。"))
                 .font(.caption).foregroundStyle(.secondary)
         }
 
@@ -1083,7 +1083,7 @@ struct SettingsCloudPane: View {
         SettingsGroup(title: SettingsPageChrome.Cloud.servers,
                       note: SettingsPageChrome.Cloud.serversHelp) {
             if allServers.isEmpty {
-                Text(L("还没有服务器。")).foregroundStyle(.secondary)
+                Text(L("暂无服务器。")).foregroundStyle(.secondary)
             } else {
                 ForEach(allServers, id: \.self) { name in
                     Toggle(name, isOn: Binding(
@@ -1104,7 +1104,7 @@ struct SettingsCloudPane: View {
                     status = SettingsPageChrome.Cloud.lastRun
                         + (last.isEmpty ? SettingsPageChrome.Cloud.never : last)
                         + " · " + SettingsPageChrome.Cloud.nextRun
-                        + (next.isEmpty ? L("(未启用)") : next)
+                        + (next.isEmpty ? L("未启用") : next)
                 }
                 if !status.isEmpty {
                     Text(status).font(.caption).foregroundStyle(.secondary)
@@ -1194,7 +1194,7 @@ struct CloudUploadToCloudButton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Button(L("上传到云")) {
+                Button(L("上传到云存档")) {
                     guard cloudAuthState() == .ready else {
                         msg = SettingsPageChrome.Cloud.notLoggedIn
                         return
@@ -1220,7 +1220,7 @@ struct CloudUploadToCloudButton: View {
             return
         }
         busy = true
-        msg = L("正在上传到云端…(可在任务中心查看进度)")
+        msg = L("正在上传到云端…")
         let name = serverName
         DispatchQueue.global(qos: .userInitiated).async {
             let result = cloudRunBackup(serverName: name, displayName: name + " · " + backupStamp(),

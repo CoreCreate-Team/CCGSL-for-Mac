@@ -107,13 +107,13 @@ func cloudParseManifest(_ json: String) -> CloudBackupManifest {
     var m = CloudBackupManifest()
     guard let d = json.data(using: .utf8),
           let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else {
-        m.error = "包内清单不是 JSON 对象"
+        m.error = L("清单必须是 JSON 对象。")
         return m
     }
     m.version = cloudInt(o, "manifest_version")
     m.kind = cloudStr(o, "manifest_kind")
     if m.kind != kCloudManifestKind {
-        m.error = "包内清单的 kind 不对:" + m.kind
+        m.error = L("不支持此清单类型：") + m.kind
         return m
     }
     m.serverName = cloudStr(o, "server_name")
@@ -126,18 +126,18 @@ func cloudParseManifest(_ json: String) -> CloudBackupManifest {
     if let sel = o["selection"] {
         let (s, bad) = cloudSelectionFromJSON(sel)
         if bad {
-            m.error = "清单里的 selection 形状不符"
+            m.error = L("清单中的备份内容设置格式无效。")
             return m
         }
         m.effective = s
     }
     guard let arr = o["entries"] as? [Any] else {
-        m.error = "清单里没有 entries 数组"
+        m.error = L("清单缺少文件列表。")
         return m
     }
     for e in arr {
         guard let eo = e as? [String: Any], !cloudStr(eo, "path").isEmpty else {
-            m.error = "entries 里有一条没有 path"
+            m.error = L("清单中有文件缺少路径。")
             return m
         }
         m.entries.append(CloudManifestEntry(path: cloudStr(eo, "path"),
@@ -157,13 +157,13 @@ func cloudAttachManifestToZip(_ zipPath: String, manifestJSON: String,
     error = ""
     let listing = cloudZipEntries(zipPath)
     for e in listing.entries where e == kCloudManifestEntryName {
-        error = L("包内已有一个同名文件,清单不能静默覆盖它:") + kCloudManifestEntryName
+        error = L("备份中已有与清单同名的文件：") + kCloudManifestEntryName
         return false
     }
     let dir = (zipPath as NSString).deletingLastPathComponent
     let manifestPath = (dir as NSString).appendingPathComponent(kCloudManifestEntryName)
     guard (try? Data(manifestJSON.utf8).write(to: URL(fileURLWithPath: manifestPath))) != nil else {
-        error = L("清单写不进临时目录")
+        error = L("无法将备份清单写入临时目录")
         return false
     }
     let pr = Process()
@@ -173,12 +173,12 @@ func cloudAttachManifestToZip(_ zipPath: String, manifestJSON: String,
     pr.standardError = Pipe()
     do { try pr.run() } catch let spawnError {
         _ = spawnError
-        error = L("清单没能加进包(打包工具起不来)")
+        error = L("归档工具未能启动，无法将清单写入备份")
         return false
     }
     pr.waitUntilExit()
     guard pr.terminationStatus == 0 else {
-        error = L("清单没能加进包(打包退出码 ") + "\(pr.terminationStatus))"
+        error = L("无法将清单写入备份（归档工具退出码 ") + "\(pr.terminationStatus))"
         return false
     }
     try? FileManager.default.removeItem(atPath: manifestPath)
@@ -190,7 +190,7 @@ func cloudReadManifestFromZip(_ zipPath: String) -> CloudBackupManifest {
     let data = csTarEntryData(zipPath, kCloudManifestEntryName)
     guard let d = data, let s = String(data: d, encoding: .utf8) else {
         var m = CloudBackupManifest()
-        m.error = "包里没有清单(" + kCloudManifestEntryName + ")"
+        m.error = String(format: L("备份中找不到清单文件 %@。"), kCloudManifestEntryName)
         return m
     }
     return cloudParseManifest(s)
@@ -465,10 +465,10 @@ func cloudBuildCoreFileHandoff(_ missing: [String], _ coreFileName: String) -> C
     if missing.isEmpty { return h }
     h.needed = true
     h.missing = missing
-    h.headline = L("这个备份里没有核心文件:") + missing.joined(separator: "、")
-        + L(";恢复出来的服务器现在还不能直接启动。")
-    h.actionLabel = L("去补齐核心文件")
-    h.nextStep = L("交给「服务器安装 / 修复」流程补齐(需要你点一下才会开始,它不会自己下载)。")
+    h.headline = L("备份缺少核心文件：") + missing.joined(separator: "、")
+        + L("。安装核心前无法启动服务器。")
+    h.actionLabel = L("打开服务器管理")
+    h.nextStep = L("请在「服务器安装／修复」中安装缺少的核心文件。")
     return h
 }
 
@@ -478,7 +478,7 @@ func cloudDecideAttribution(manifest: CloudBackupManifest?, targetName: String,
     var a = CloudAttribution()
     guard let m = manifest else {
         a.kind = "unknown_identity"
-        a.reason = L("这个包里没有清单,无法核对归属(只能按名字恢复)。")
+        a.reason = L("备份缺少清单，无法核对来源，只能按服务器名称恢复。")
         return a
     }
     if !m.serverId.isEmpty {
@@ -500,29 +500,29 @@ func cloudDecideAttribution(manifest: CloudBackupManifest?, targetName: String,
             a.kind = "name_conflict"
             a.needsUserDecision = true
             a.identitySource = "server_id"
-            a.reason = L("目标服务器的 server_id 与备份里的不一致 ⇒ 请你确认要不要把这份备份恢复进去。")
+            a.reason = L("目标服务器与备份的服务器 ID 不一致。请确认恢复目标。")
             return a
         }
         a.kind = "new_server"
         a.identitySource = "server_id"
-        a.reason = L("这台服务器本机还没有(备份带 server_id)。")
+        a.reason = L("备份包含服务器 ID，本机尚未登记对应服务器。")
         return a
     }
     if !m.serverName.isEmpty, m.serverName == targetName {
         a.kind = "name_match"
         a.sameServer = true
         a.identitySource = "name"
-        a.reason = L("备份没有登记 server_id,按名字核对(一致)。")
+        a.reason = L("备份未记录服务器 ID，已按名称匹配目标服务器。")
         return a
     }
     if !m.serverName.isEmpty, m.serverName != targetName {
         a.kind = "name_conflict"
         a.needsUserDecision = true
         a.identitySource = "name"
-        a.reason = L("备份来自「") + m.serverName + L("」,与你选的目标不是同一个名字 ⇒ 请你确认。")
+        a.reason = L("备份来自「") + m.serverName + L("」，与目标服务器名称不同。请确认恢复目标。")
         return a
     }
-    a.reason = L("这个包没有可用的归属信息。")
+    a.reason = L("备份缺少来源信息。")
     return a
 }
 
@@ -532,31 +532,31 @@ func cloudBuildRestoreChecklist(serverName: String, isNewServer: Bool, worlds: [
                                 overwriteCount: Int, newCount: Int, localOnlyCount: Int,
                                 attribution: CloudAttribution) -> CloudRestoreChecklist {
     var c = CloudRestoreChecklist()
-    c.headline = L("恢复前请过一眼下面几项:")
+    c.headline = L("恢复前请核对以下内容：")
     func add(_ key: String, _ title: String, _ suggested: String, _ value: String) {
         c.items.append(CloudChecklistItem(keyPath: key, title: title, suggested: suggested,
                                           value: value, decided: false, acceptsSuggested: false))
     }
     add("target.server_name", L("目标服务器"), serverName, serverName)
-    add("target.create_if_missing", L("本机还没有这台服务器时"), L("建立目录并登记"), isNewServer ? L("建立目录并登记") : L("已存在,只合并文件"))
+    add("target.create_if_missing", L("目标服务器状态"), L("创建目录并登记服务器"), isNewServer ? L("创建目录并登记服务器") : L("已存在，仅合并文件"))
     if worldsPresent {
-        add("world.level_name", L("世界目录(level-name)"), worlds.first ?? "world",
+        add("world.level_name", L("世界目录（level-name）"), worlds.first ?? "world",
             worlds.first ?? "world")
     }
     add("payload.core_jar", L("核心文件"), coreFileName.isEmpty ? "server.jar" : coreFileName,
-        coreMissing.isEmpty ? L("包内已带上") : L("缺:"))
+        coreMissing.isEmpty ? L("备份已包含") : L("缺少："))
     if isNewServer == false {
         // §B11 判据 9n:**目标本来就在** ⇒ 不许静默覆盖 —— 清单里必须有一项由用户显式确认。
-        add("target.existed_before", L("目标目录里已经有东西"), L("按覆盖合并"),
-            L("按覆盖合并(不会删除目标里其它文件)"))
+        add("target.existed_before", L("目标目录已有内容"), L("合并并覆盖同名文件"),
+            L("合并并覆盖同名文件，保留其余文件"))
     }
-    add("policy.overwrite", L("同名文件"), L("覆盖"), L("覆盖(不会删除目标里其它文件)"))
-    add("policy.keep_local_only", L("目标里已有、包里没有的文件"), L("保留"),
+    add("policy.overwrite", L("同名文件"), L("覆盖"), L("覆盖同名文件，保留其余文件"))
+    add("policy.keep_local_only", L("仅存在于目标目录的文件"), L("保留"),
         L("保留 ") + "\(localOnlyCount)" + L(" 个"))
-    add("report.counts", L("本次会写入"), "\(overwriteCount + newCount)" + L(" 个文件"),
+    add("report.counts", L("将写入"), "\(overwriteCount + newCount)" + L(" 个文件"),
         L("覆盖 ") + "\(overwriteCount)" + L(" · 新增 ") + "\(newCount)")
     if attribution.needsUserDecision {
-        add("attribution.confirm", L("归属提示"), attribution.reason, attribution.reason)
+        add("attribution.confirm", L("备份来源"), attribution.reason, attribution.reason)
     }
     return c
 }
@@ -581,7 +581,7 @@ func cloudPrepareRestore(backupId: String, targetServerName: String, targetIsNew
     //   桌面端在恢复定名那一步显式调 `validateServerName`(判据 9i);mac 侧同一道防线在这里。
     let nameErr = cloudValidateServerName(targetServerName)
     if !nameErr.isEmpty {
-        error = L("服务器名不合法: ") + nameErr + L(";已中止恢复(没有写入任何文件)。")
+        error = L("服务器名不合法: ") + nameErr + L("。恢复已停止，没有写入任何文件。")
         return nil
     }
     let token = cloudCurrentToken()
@@ -633,7 +633,7 @@ func cloudPrepareRestore(backupId: String, targetServerName: String, targetIsNew
         if !m.ok {
             p.verification.error = m.error
             p.verification.problems.append(m.error)
-            error = L("包内清单读不出来:") + m.error
+            error = L("无法读取备份清单：") + m.error
             cloudDiscardPreparedRestore(p)
             return nil
         }
@@ -646,7 +646,7 @@ func cloudPrepareRestore(backupId: String, targetServerName: String, targetIsNew
             }
         }
         if m.partIndex > 0, p.zipPaths.count > 1, m.partIndex != idx + 1 {
-            p.verification.partInconsistent.append("第 \(idx + 1) 个下载物的清单写着 part_index=\(m.partIndex)")
+            p.verification.partInconsistent.append(String(format: L("第 %ld 个分卷的清单标记为第 %ld 卷。"), idx + 1, m.partIndex))
         }
         guard m.entriesBytes >= 0, m.entriesBytes <= Int64.max - manifestBytes else {
             error = L("包内清单的文件总大小无效。")
@@ -657,7 +657,7 @@ func cloudPrepareRestore(backupId: String, targetServerName: String, targetIsNew
         manifestBytes += m.entriesBytes
         let listingReply = cloudZipEntries(zip)
         if !listingReply.ok || listingReply.entries.isEmpty {
-            error = L("压缩包读不出来(归档工具/编码问题),已中止恢复;这不是路径或凭据问题。")
+            error = L("归档工具无法读取备份，请检查压缩包格式和文件名编码。恢复已停止。")
                 + "(" + listingReply.detail + ")"
             p.verification.problems.append(error)
             cloudDiscardPreparedRestore(p)
@@ -674,7 +674,7 @@ func cloudPrepareRestore(backupId: String, targetServerName: String, targetIsNew
             p.verification.ok = false
             p.verification.problems.append(safety.summary)
             p.verification.unsafe = safety.unsafe
-            error = safety.summary + L(";已中止恢复(不会写入任何文件)。")
+            error = safety.summary + L("。恢复已停止，未写入文件。")
             cloudDiscardPreparedRestore(p)
             return nil
         }
@@ -734,17 +734,17 @@ func cloudPrepareRestore(backupId: String, targetServerName: String, targetIsNew
         p.verification.ok = false
         // 如实给出**对不上的细节**(条数 + 头几条名字):只回一句"对不上"用户在工单里说不清,
         // 支持也查不动(H3 的自检第一次跑就是靠这条细化了原因)。
-        var detail = L("包内清单与包内条目对不上")
+        var detail = L("备份清单与压缩包内容不一致")
         if !p.verification.partInconsistent.isEmpty {
             detail += ";" + L("分卷计数不一致: ")
                 + p.verification.partInconsistent.prefix(3).joined(separator: "、")
         }
         if !p.verification.missing.isEmpty {
-            detail += ";" + L("清单有、包里没有 ") + "\(p.verification.missing.count)"
+            detail += ";" + L("压缩包缺少清单所列条目，共 ") + "\(p.verification.missing.count)"
                 + L(" 条(如 ") + p.verification.missing.prefix(3).joined(separator: "、") + ")"
         }
         if !p.verification.extra.isEmpty {
-            detail += ";" + L("包里有、清单没登记 ") + "\(p.verification.extra.count)"
+            detail += ";" + L("压缩包包含清单未列出的条目，共 ") + "\(p.verification.extra.count)"
                 + L(" 条(如 ") + p.verification.extra.prefix(3).joined(separator: "、") + ")"
         }
         p.verification.error = detail
@@ -794,12 +794,12 @@ func cloudPrepareRestore(backupId: String, targetServerName: String, targetIsNew
         + L(" · 新增 ") + "\(p.classification.newCount)"
         + L(" · 目标里另有 ") + "\(p.classification.localOnlyCount)" + L(" 个文件会保留")
     p.layerAuditLines = [
-        L("阶段一:只读 —— 目标目录一个字节都没动。"),
-        L("包内清单:") + "\(manifestEntries)" + L(" 条,runtime 排除 ") + "\(firstManifest?.excludedCount ?? 0)",
+        L("预览完成，目标目录尚未修改。"),
+        L("包内清单:") + "\(manifestEntries)" + L(" 条，已排除的运行时条目：") + "\(firstManifest?.excludedCount ?? 0)",
         L("归属:") + p.attribution.kind + "(依据:" + p.attribution.identitySource + ")",
     ]
     if p.attribution.needsUserDecision {
-        p.problems.append(L("归属需要你确认:") + p.attribution.reason)
+        p.problems.append(L("请确认备份来源：") + p.attribution.reason)
     }
     if p.handoff.needed { p.problems.append(p.handoff.headline) }
     p.ok = true
@@ -931,7 +931,7 @@ private func cloudPlanRestoreWrites(_ paths: [String], targetRoot: String, confi
     for zip in paths {
         let archive = cloudZipEntries(zip)
         guard archive.ok, !archive.entries.isEmpty else {
-            error = L("包读不出来(条目为空)。")
+            error = L("备份压缩包没有可读取的条目。")
             return nil
         }
         var destinations: [CloudRestoreDestination] = []
@@ -1007,8 +1007,8 @@ func cloudApplyPreparedRestore(_ preview: CloudRestorePreview,
     out.entries = preview.entries
     out.applyStarted = false
     out.rolledBackAfterApply = false   // 恒 false:已落地的文件绝不回滚
-    out.rollbackSafety = L("已落地的文件绝不回滚(失败也不会把你已经有的东西删掉)。")
-    out.checklistLines = checklist.items.map { "\($0.title)=\($0.value)\($0.decided ? " ✓" : " (未确认)")" }
+    out.rollbackSafety = L("恢复中断时，已写入的文件会保留。")
+    out.checklistLines = checklist.items.map { "\($0.title)=\($0.value)\($0.decided ? " ✓" : L(" (未确认)"))" }
     func fail(_ reason: String) -> CloudRestoreOutcome {
         if out.writtenFiles > 0 {
             error = reason + " " + L("已写入 ") + String(out.writtenFiles)
@@ -1023,28 +1023,28 @@ func cloudApplyPreparedRestore(_ preview: CloudRestorePreview,
     }
     // 清单**逐项确认**才允许落地(fail-closed):留空/未决定 ⇒ 拒绝
     if checklist.undecidedCount > 0 {
-        error = L("还有 ") + "\(checklist.undecidedCount)" + L(" 项没有确认,已中止(不会写入任何文件)。")
+        error = L("还有 ") + "\(checklist.undecidedCount)" + L(" 项待确认。恢复已停止，未写入文件。")
         return out
     }
     if preview.attribution.needsUserDecision,
        !checklist.items.contains(where: { $0.keyPath == "attribution.confirm" && $0.decided }) {
-        error = L("归属需要你确认后才能恢复。")
+        error = L("请确认备份来源后再恢复。")
         return out
     }
     // 目标本来就在 ⇒ 必须**显式**确认过(不许静默覆盖;这一条与归属确认是两件事)
     if preview.targetExistedBefore,
        !checklist.items.contains(where: { $0.keyPath == "target.existed_before" && $0.decided }) {
-        error = L("目标服务器目录里已经有东西,需要你确认「按覆盖合并」后才能恢复(不会静默覆盖)。")
+        error = L("目标目录已有文件。请确认合并并覆盖同名文件后再恢复。")
         return out
     }
     // ★ H7b(纵深防御):阶段二再校验一次目标名 —— 阶段一到阶段二之间名字可能被改过
     let nameErr2 = cloudValidateServerName(preview.targetServerName)
     if !nameErr2.isEmpty {
-        error = L("服务器名不合法: ") + nameErr2 + L(";已中止恢复(没有写入任何文件)。")
+        error = L("服务器名不合法: ") + nameErr2 + L("。恢复已停止，没有写入任何文件。")
         return out
     }
     guard FileManager.default.fileExists(atPath: preview.sessionDir) else {
-        error = L("阶段一的下载物已不在,请重新开始恢复。")
+        error = L("恢复所需的临时文件已丢失，请重新开始恢复。")
         return out
     }
     let targetDir = cloudServerDirPath(preview.targetServerName)
@@ -1122,7 +1122,7 @@ func cloudApplyPreparedRestore(_ preview: CloudRestorePreview,
     }
     // ---- 硬约束 1/2:**先登记,再落地** ----
     if !identity.exists {
-        out.orderConstraint = L("顺序铁律:先 createServer,再落地文件。")
+        out.orderConstraint = L("恢复顺序：先登记服务器，再写入文件。")
         // (名字已在校验过;这里再挡一次是为了"任何人将来直接调这个函数"也安全)
         let createNameErr = cloudValidateServerName(preview.targetServerName)
         if !createNameErr.isEmpty {
@@ -1139,7 +1139,7 @@ func cloudApplyPreparedRestore(_ preview: CloudRestorePreview,
         out.targetRegisteredExplicitly = true
         out.registrationConstraint = L("已登记目标服务器。")
     } else {
-        out.orderConstraint = L("顺序铁律:目标已存在,直接进入合并。")
+        out.orderConstraint = L("恢复顺序：目标已存在，直接合并文件。")
         out.createServerOk = true
         out.targetRegisteredExplicitly = identity.registeredId != nil
         out.registrationConstraint = out.targetRegisteredExplicitly
@@ -1196,7 +1196,7 @@ func cloudApplyPreparedRestore(_ preview: CloudRestorePreview,
                 data = rebased
             } else {
                 guard let bytes = csTarEntryData(volume.zip, destination.entry) else {
-                    return fail(L("包内条目读不出来:") + destination.entry)
+                    return fail(L("无法读取备份文件：") + destination.entry)
                 }
                 data = bytes
             }
@@ -1246,9 +1246,9 @@ func cloudApplyPreparedRestore(_ preview: CloudRestorePreview,
         out.smartEnvironmentApplied = true
         out.auditLines.append(L("原版本核心和 Java 启动配置已就绪。"))
     }
-    out.auditLines.append(L("已写入 ") + "\(out.writtenFiles)" + L(" 个文件(只覆盖同名文件,没有删除任何东西)"))
+    out.auditLines.append(L("已写入 ") + "\(out.writtenFiles)" + L(" 个文件，仅覆盖同名文件，保留其余文件。"))
     if !out.configLandedInto.isEmpty {
-        out.auditLines.append(L("每服务器配置已落到应用真正读取的位置: ") + out.configLandedInto)
+        out.auditLines.append(L("服务器配置已保存至：") + out.configLandedInto)
     }
     // ---- 配置:写回这台服务器的"备份内容"(选择随备份回来了)----
     if let m = preview.manifest, m.effective.includeWorlds || !m.effective.extraIncludes.isEmpty {
@@ -1268,8 +1268,8 @@ func cloudApplyPreparedRestore(_ preview: CloudRestorePreview,
         let wrote = cloudPersistBackupContentForServer(preview.targetServerName, content)
         out.applyStarted = out.applyStarted || wrote
         out.configApplied = wrote
-        out.auditLines.append(wrote ? L("已把这台服务器的「备份内容」写回配置。")
-                                    : L("这台服务器的「备份内容」本来就是这样,没有改动。"))
+        out.auditLines.append(wrote ? L("已保存该服务器的备份内容设置。")
+                                    : L("该服务器的备份内容设置未变更。"))
     }
     // ---- 记录 + 启动前校验 ----
     out.rejectedLines = []   // 包内非白名单键:本实现按"只落地清单登记过的条目"处理 ⇒ 空
@@ -1594,7 +1594,7 @@ func cloudDownloadBackupPart(_ id: String, partIndex: Int, destZipPath: String,
         }
         try FileManager.default.moveItem(atPath: partial, toPath: destZipPath)
     } catch let e2 {
-        error = L("改名落盘失败:") + e2.localizedDescription
+        error = L("无法重命名文件：") + e2.localizedDescription
         return false
     }
     progress?("verify", 50, "part=\(partIndex)")

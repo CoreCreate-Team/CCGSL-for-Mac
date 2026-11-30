@@ -183,7 +183,7 @@ final class AddonCatalog {
                 var id = dep.project_id ?? ""
                 if id.isEmpty, let versionID = dep.version_id { id = try mrVersion(versionID).project_id }
                 guard validMRID(id), dep.version_id.map(validMRID) ?? true else {
-                    throw AddonCatalogError(L("发布平台未提供可识别的必需前置。"))
+                    throw AddonCatalogError(L("无法识别发布平台列出的依赖项。"))
                 }
                 return AddonRequirement(source: req.source, projectID: id, versionID: dep.version_id)
             }
@@ -308,7 +308,7 @@ final class AddonCatalog {
             guard safeJar(file.fileName), let sha = file.hashes.first(where: { $0.algo == 1 })?.value.lowercased(),
                   validHash(sha), hashes?.contains(sha) ?? true else { continue }
             let deps = try file.dependencies.filter { $0.relationType == 3 }.map { dep in
-                guard dep.modId > 0 else { throw AddonCatalogError(L("发布平台未提供可识别的必需前置。")) }
+                guard dep.modId > 0 else { throw AddonCatalogError(L("无法识别发布平台列出的依赖项。")) }
                 return AddonRequirement(source: req.source, projectID: String(dep.modId))
             }
             var address = file.downloadUrl ?? ""

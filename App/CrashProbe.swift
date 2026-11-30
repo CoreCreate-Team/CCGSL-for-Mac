@@ -33,7 +33,14 @@ struct ProbeReport {
     var stallMs: Int = 0
     var stack: String = ""
     var logTail: String = ""
-    var title: String { "CCGSL 遇到问题:" + kind.label }
+    var title: String {
+        switch kind {
+        case .crash: L("CCGSL 意外退出")
+        case .terminate: L("CCGSL 异常终止")
+        case .hang: L("CCGSL 未响应")
+        case .abnormalExit: L("CCGSL 上次未正常退出")
+        }
+    }
     var body: String { Probe.reportBody(self) }
 }
 
@@ -643,8 +650,8 @@ enum Probe {
     static func makeFeedbackAlert(_ report: ProbeReport) -> NSAlert {
         let a = NSAlert()
         a.messageText = report.title
-        a.informativeText = "报告已保存在本机(\(crashDir))。点「打开反馈页面」到 Gitee 提交,"
-            + "或点「复制报告」粘贴到 issue。软件不会自动上传任何内容。"
+        a.informativeText = String(format: L("本机报告目录：%@"), crashDir) + "\n\n"
+            + L("下方是已在本机脱敏的报告。要反馈问题，请复制报告，在 GitHub 反馈页面检查并提交。CCGSL 不会自动上传报告。")
         a.alertStyle = .warning
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 560, height: 260))
         let tv = NSTextView(frame: scroll.bounds)
@@ -654,10 +661,10 @@ enum Probe {
         scroll.documentView = tv
         scroll.hasVerticalScroller = true
         a.accessoryView = scroll
-        a.addButton(withTitle: "打开反馈页面")
-        a.addButton(withTitle: "复制报告")
-        a.addButton(withTitle: "打开日志目录")
-        a.addButton(withTitle: "关闭")
+        a.addButton(withTitle: L("打开反馈页面"))
+        a.addButton(withTitle: L("复制报告"))
+        a.addButton(withTitle: L("在访达中查看"))
+        a.addButton(withTitle: L("关闭"))
         return a
     }
 

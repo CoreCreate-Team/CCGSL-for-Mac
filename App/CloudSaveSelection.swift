@@ -158,12 +158,12 @@ func cloudReadBackupContentForServer(_ name: String) -> (content: CloudBackupCon
         return (c, true, L("服务器名不合法: ") + nameErr)
     }
     let path = cloudServerConfigPath(name)
-    if path.isEmpty { return (c, true, L("服务器名不合法,已拒绝拼配置路径。")) }
+    if path.isEmpty { return (c, true, L("服务器名不合法，无法确定配置目录。")) }
     guard FileManager.default.fileExists(atPath: path) else {
         return (c, false, "")   // 没有这个文件 = 没有这一项(走兜底),不是"读不出来"
     }
     guard let root = cloudReadJSONFile(path) else {
-        return (c, true, "这台服务器的配置文件读不出来(可能是非法 JSON);已按只读处理,不会覆盖它。")
+        return (c, true, L("无法读取服务器配置。请检查 JSON 格式，原文件已保留。"))
     }
     guard let extra = root["extra_data"] as? [String: Any],
           let v = extra[kCloudBackupContentKey] else {
@@ -173,7 +173,7 @@ func cloudReadBackupContentForServer(_ name: String) -> (content: CloudBackupCon
     guard let o = v as? [String: Any] else {
         c.wellFormed = false
         c.raw = [:]
-        return (c, false, "备份内容那一项的形状不对(不是对象),已按只读处理。")
+        return (c, false, L("备份内容设置应为 JSON 对象。当前设置为只读。"))
     }
     c.raw = o
     if let ver = o["version"] as? NSNumber { c.version = ver.intValue }
@@ -199,7 +199,7 @@ func cloudReadBackupContentForServer(_ name: String) -> (content: CloudBackupCon
     }
     if malformed {
         c.wellFormed = false
-        return (c, false, "备份内容那一项的字段形状不对,已按只读处理(不会覆盖它)。")
+        return (c, false, L("备份内容设置包含无效字段。当前设置为只读。"))
     }
     return (c, false, "")
 }
@@ -267,7 +267,7 @@ func cloudReadLegacyAutoSelection() -> (state: CloudLegacySelState, detail: Stri
     let path = CloudBackupStore.filePath()
     guard FileManager.default.fileExists(atPath: path) else { return (.missing, "") }
     guard let root = cloudReadJSONFile(path) else {
-        return (.unreadable, "旧云备份清单读不出来(非法 JSON);已按只读处理,不会覆盖任何服务器配置。")
+        return (.unreadable, L("旧版云备份清单的 JSON 格式无效。所有服务器配置均已保留。"))
     }
     guard let auto = root[CloudBackupStore.kRootKeyAuto] as? [String: Any] else {
         return (.noSelection, "")
@@ -275,7 +275,7 @@ func cloudReadLegacyAutoSelection() -> (state: CloudLegacySelState, detail: Stri
     guard let selv = auto["sel"] else { return (.noSelection, "") }
     let (sel, malformed) = cloudSelectionFromJSON(selv)
     if malformed {
-        return (.unreadable, "旧全局备份选择(auto.sel)形状不对;已按只读处理,不会覆盖任何服务器配置。")
+        return (.unreadable, L("旧版全局备份设置格式无效。所有服务器配置均已保留。"))
     }
     return (.readable(sel), "")
 }
@@ -396,12 +396,12 @@ enum CloudPersistOutcome: Equatable {
 func cloudPersistBackupContentForServerDetailed(_ name: String,
                                                 _ content: CloudBackupContent) -> CloudPersistOutcome {
     guard cloudValidateServerName(name).isEmpty else {
-        return .refused("服务器名非法,拒绝写")
+        return .refused(L("服务器名称无效，无法保存配置。"))
     }
     let path = cloudServerConfigPath(name)
-    if path.isEmpty { return .refused("找不到这台服务器的配置文件") }
+    if path.isEmpty { return .refused(L("未找到服务器配置文件。")) }
     guard let root = cloudReadJSONFile(path) else {
-        return .refused("读不出服务器配置(不敢盲写)")
+        return .refused(L("无法读取服务器配置，已取消保存。"))
     }
     var extra = (root["extra_data"] as? [String: Any]) ?? [:]
     let newValue = cloudBackupContentToJSON(content)
@@ -418,10 +418,10 @@ func cloudPersistBackupContentForServerDetailed(_ name: String,
         guard let now = extra[k], NSDictionary(dictionary: now as? [String: Any] ?? [:])
             .isEqual(to: v as? [String: Any] ?? [:]) || "\(now)" == "\(v)" else {
             ccgslLogLine("cloud: refuse to write server config — extra_data.\(k) would change")
-            return .refused("不变量拒绝写(extra_data.\(k) 会变)")
+            return .refused(String(format: L("保存将覆盖其他服务器设置 %@，操作已取消。"), k))
         }
     }
-    return cloudWriteJSONFile(path, out) ? .written : .refused("写配置文件失败")
+    return cloudWriteJSONFile(path, out) ? .written : .refused(L("无法保存服务器配置。"))
 }
 
 /// `CloudPersistOutcome` → Bool 的**唯一**一处压缩:只有 `.written` 算「写了」。
@@ -438,20 +438,20 @@ func cloudPersistBackupContentForServer(_ name: String, _ content: CloudBackupCo
 ///   · 只是幂等无需改    → 「N 台本来就是这样,无需改动」——绝不冒充"套用到 0 台"。
 /// 不做「已套用到 0 台服务器」这种既不像成功也不像失败的句子。
 func cloudPresetApplyText(selected: Int, written: Int, unchanged: Int, failed: [String]) -> String {
-    if selected == 0 { return L("还没有勾选服务器:请先在上面勾选要套用这套预设的服务器。") }
+    if selected == 0 { return L("请选择要应用预设的服务器。") }
     if !failed.isEmpty {
-        let head = L("有 ") + "\(failed.count)" + L(" 台没写成: ") + failed.joined(separator: "、")
+        let head = L("有 ") + "\(failed.count)" + L(" 台服务器未能保存设置：") + failed.joined(separator: "、")
         let tail = written > 0 ? (L(" · 已写入 ") + "\(written) " + L("台服务器")) : ""
         return head + tail
     }
     if written == 0 {
-        return "\(unchanged)" + L(" 台服务器本来就是这样,无需改动。")
+        return "\(unchanged)" + L(" 台服务器已使用此预设。")
     }
     if unchanged == 0 {
-        return L("已把这套预设套用到 ") + "\(written)" + L(" 台服务器。")
+        return L("预设已应用到 ") + "\(written)" + L(" 台服务器。")
     }
-    return L("已把这套预设套用到 ") + "\(written)" + L(" 台服务器 · ")
-        + "\(unchanged)" + L(" 台本来就是这样,无需改动。")
+    return L("预设已应用到 ") + "\(written)" + L(" 台服务器 · ")
+        + "\(unchanged)" + L(" 台已使用此预设。")
 }
 
 /// 除 `backup_content` 外的**规范化** JSON(判据 8① 的比对基准:两次调用相等 ⇒ 其余字段一字未变)。

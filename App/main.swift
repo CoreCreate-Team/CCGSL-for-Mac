@@ -1433,11 +1433,11 @@ final class AppState {
         SteamDeploySlot.env.disarm()
         envExecRunning = nil
         envExecResults[action.rawValue] = false
-        appendEnvExecLog(action.pageRaw, L("已取消:这一步被停止,没有跑完。") + "\n")
-        envGuideNote = L("已取消:这一步没有跑完,可以重新点「一键执行」。")
+        appendEnvExecLog(action.pageRaw, L("已取消当前步骤。") + "\n")
+        envGuideNote = L("当前步骤已取消。选择「一键执行」可重试。")
         return [L("① 进程:") + killed.joined(separator: " / "),
-                L("② 日志:已保留到被停止的那一刻,可从卡片上复制"),
-                L("③ 可以重新点「一键执行」重跑这一步")]
+                L("② 已保留取消前的日志，可在任务卡片中复制。"),
+                L("③ 选择「一键执行」可重试当前步骤。")]
     }
 
     // MARK: 一键补齐(用户点名的:进任务中心 + 切页不中断 + 可取消)
@@ -1448,8 +1448,8 @@ final class AppState {
         let plan = containerAutoFillPlan(steps: steps, brewPath: brewCliPath())
         guard !plan.isEmpty else {
             envGuideNote = containerNeedsTerminalBrew(steps: steps)
-                ? L("补不了:Homebrew 还没有 —— 先在上面用终端装好(应用不替用户 sudo),再点本按钮。")
-                : L("没有需要补齐的步骤:五步都已完成。")
+                ? L("请先按上方说明在终端安装 Homebrew，再继续配置运行环境。")
+                : L("运行环境的五个配置步骤均已完成。")
             return
         }
         let taskID = beginInstallTask(name: L("一键补齐"), serverType: L("开服环境"),
@@ -1527,17 +1527,17 @@ final class AppState {
         run.finished = true
         if envRuntime.ready {
             if envExecHoldActive() {
-                run.note = L("全部步骤已执行完:运行环境已就绪。")
+                run.note = L("配置完成，运行环境已就绪。")
                 envAutoFill = run
                 syncEnvAutoFillCard()
                 finishEnvAutoFillTask(ok: true, note: run.note)
             } else {
                 envAutoFill = nil
-                envGuideNote = L("一键补齐完成:运行环境已就绪 —— 已自动进入游戏列表。")
-                finishEnvAutoFillTask(ok: true, note: L("全部步骤已执行完:运行环境已就绪。"))
+                envGuideNote = L("运行环境已就绪，已打开游戏列表。")
+                finishEnvAutoFillTask(ok: true, note: L("配置完成，运行环境已就绪。"))
             }
         } else {
-            run.note = L("步骤都执行完了,但运行环境还是连不上 —— 看每一步的输出定位。")
+            run.note = L("配置步骤已完成，但无法连接运行环境。请查看各步骤的日志。")
             envAutoFill = run
             syncEnvAutoFillCard()
             finishEnvAutoFillTask(ok: false, note: run.note)
@@ -1546,7 +1546,7 @@ final class AppState {
 
     private func syncEnvAutoFillCard() {
         guard let id = envAutoFillTaskID, let run = envAutoFill else { return }
-        let step = run.current?.title ?? L("全部步骤已执行完")
+        let step = run.current?.title ?? L("所有步骤已完成")
         let line = L("第 ") + "\(run.displayIndex)" + L(" 步 / 共 ") + "\(run.total)" + L(" 步 · ") + step
         updateInstallTaskSteps(id, done: run.cursor, total: run.total, step: line)
     }
@@ -1561,7 +1561,7 @@ final class AppState {
     @discardableResult
     func cancelEnvAutoFill() -> [String] {
         guard let run = envAutoFill, !run.canceled else {
-            return [L("没有正在执行的一键补齐")]
+            return [L("当前无运行环境安装任务")]
         }
         envCancelRequested = true
         envActionToken += 1                    // 在飞的这一步回调作废:队列不再往前走
@@ -1670,11 +1670,11 @@ final class AppState {
         guard let slot = envSteamcmdSlot, !envSteamcmdCancelRequested else { return [] }
         envSteamcmdCancelRequested = true
         let killed = slot.requestCancel()
-        envSteamcmdPrepNote = L("已取消:下载工具没有装完,可以重新点「一键准备」。")
+        envSteamcmdPrepNote = L("下载工具安装已取消。选择「一键准备」可重新安装。")
         envGuideNote = envSteamcmdPrepNote
         return [L("① 进程:") + killed.joined(separator: " / "),
-                L("② 半成品:只留下已经下到本地的临时包,重跑时按既有规则覆盖"),
-                L("③ 可以重新点「一键准备」重来")]
+                L("② 已下载的临时文件将保留，重新安装时会覆盖。"),
+                L("③ 选择「一键准备」可重新安装。")]
     }
 
     // MARK: 整合包导入(转换 + 搬移 + 注册:进任务中心 + 可取消)
@@ -1826,16 +1826,16 @@ final class AppState {
             cancelDownload(item)
             notes.append(L("已取消下载(") + before + L(" → 已取消,未完成的分段由核心清理)"))
         } else if rt?.queueItemID != nil {
-            notes.append(L("下载队列里那一条已经结束,无需再停"))
+            notes.append(L("此下载任务已结束。"))
         } else {
-            notes.append(L("这次动作没有正在跑的下载"))
+            notes.append(L("当前任务没有进行中的下载。"))
         }
         if let d = rt?.serverDir, !d.isEmpty {
             let fm = FileManager.default
             if !fm.fileExists(atPath: d) {
-                notes.append(L("没有留下半成品目录(服务器目录还没建出来)"))
+                notes.append(L("尚未创建服务器目录。"))
             } else if rt?.dirExisted == true {
-                notes.append(L("服务器目录是任务开始前就有的,保留不删:") + d)
+                notes.append(L("已保留任务开始前已有的服务器目录：") + d)
             } else {
                 do {
                     try fm.removeItem(atPath: d)
@@ -1915,7 +1915,7 @@ final class AppState {
         let dir = name.withCString { String(cString: ccgsl_server_dir($0)) }
         if scope == .saves, backupSaveDirs(serverDir: dir).isEmpty {
             return BackupStart(taskID: nil,
-                               message: L("没有找到存档目录(这台服务器可能还没生成过世界)"))
+                               message: L("未找到世界存档目录。请确认服务器已生成世界。"))
         }
         let id = beginBackupTask(serverName: name, origin: origin)
         if !beginDetail.isEmpty,
@@ -2587,7 +2587,7 @@ enum AiTaskChrome {
     static var stepCreating: String { L("正在创建服务器并写入配置") }
     static var stepJava: String { L("正在指定本机 Java 运行环境") }
     static var doneDetail: String { L("建服完成,可在「服务器」页启动") }
-    static var cancelledDetail: String { L("已取消(AI 发起的任务被取消,未留下半成品)") }
+    static var cancelledDetail: String { L("AI 任务已取消，未保留未完成的文件。") }
     static var gotoLine: String { L("AI 发起的任务在「任务中心」看进度、日志,并可随时取消") }
     static var gotoTasks: String { L("去任务中心") }
     // 给 AI 的任务标识取卡片 uuid 前 8 位,便于在工具返回值里复述
@@ -2604,7 +2604,7 @@ enum AiTaskChrome {
     // 取消时交给 AI 的结果必须与成功区分,不能写成「已创建 / 已完成」
     static func cancelled(taskTag: String, subject: String) -> String {
         cancelledPrefix + "「" + subject + "」"
-            + L("的这项任务在「任务中心」被取消,已停止下载,未留下半成品") + "(\(taskTag))"
+            + L("的任务已在「任务中心」取消。下载已停止，未保留未完成的文件。") + "(\(taskTag))"
     }
     static var texts: [String] {
         [createServerType, downloadCoreType, creating, downloading, backingUpSaves, backingUpAll,
@@ -2754,26 +2754,25 @@ func shouldAutoScroll(contentHeight: CGFloat, viewportHeight: CGFloat, offset: C
 // 设置页两列底色只能铺在父容器上:左列单独涂、右列没涂,暗黑模式下两列颜色会不一致
 let kSettingsColumnsBackground = Design.pageBackground
 
-/// 外观设置(设置 → 通用 → 外观)的**唯一解析入口**:0=跟随系统 / 1=浅色 / 2=深色。
-/// 纯函数,自检直接断言;越界值按"跟随系统"处理(不猜用户意图,也不崩)。
-func themeColorScheme(_ mode: Int) -> ColorScheme? {
+/// 0 跟随 macOS，1 固定浅色，2 固定深色。未知值也交给系统。
+func themeAppearanceName(_ mode: Int) -> NSAppearance.Name? {
     switch mode {
-    case 1: return .light
-    case 2: return .dark
+    case 1: return .aqua
+    case 2: return .darkAqua
     default: return nil
     }
 }
 
-/// 窗口/sheet 统一挂 .appTheme():此前每处各写 preferredColorScheme,服务器窗口(WindowGroup id "server")漏挂,选深色后 6 个标签页仍是白的。
-struct AppThemeModifier: ViewModifier {
-    @AppStorage("theme") private var mode = 0
-    func body(content: Content) -> some View {
-        content.preferredColorScheme(themeColorScheme(mode))
-    }
+@MainActor
+func applyApplicationTheme(_ mode: Int) {
+    let name = themeAppearanceName(mode)
+    guard NSApp.appearance?.name != name else { return }
+    NSApp.appearance = name.flatMap { NSAppearance(named: $0) }
 }
 
-extension View {
-    func appTheme() -> some View { modifier(AppThemeModifier()) }
+private extension UserDefaults {
+    // KVO 使用与外观选择器 @AppStorage 相同的持久化键。
+    @objc dynamic var theme: Int { integer(forKey: "theme") }
 }
 
 // MARK: - 卡片网格统一标准:定列规则纯函数 + 每行等分 + 统一间距 + 卡片固定高 + 文本限行(此前各页一套 .adaptive,实测同行宽 353~370、高 139~151、y 错开 6px)。
@@ -2962,7 +2961,6 @@ struct SelectableCard<Content: View>: View {
 
 struct MainWindow: View {
     @Bindable var state: AppState
-    @AppStorage("theme") private var themeMode = 0
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     private let selfUpdate = SelfUpdateModel.shared
@@ -2975,7 +2973,7 @@ struct MainWindow: View {
         }
         .navigationTitle(state.page.map { L($0.rawValue) } ?? "CCGSL")
         .toolbar { toolbar }
-        .sheet(isPresented: $state.deploySheetShown) { DeployProgressSheet(state: state).appTheme() }
+        .sheet(isPresented: $state.deploySheetShown) { DeployProgressSheet(state: state) }
         .sheet(isPresented: $state.runtimeLogSheetShown) {
             SteamRuntimeLogSheet(model: state.runtimeLogModel(),
                                  onCopy: { _ = state.copyRuntimeLog() },
@@ -2986,7 +2984,7 @@ struct MainWindow: View {
         .alert(SelfUpdateChrome.title, isPresented: Binding(
             get: { selfUpdate.notice != nil },
             set: { if !$0 { selfUpdate.notice = nil } })) {
-            Button(L("知道了")) { selfUpdate.notice = nil }
+            Button(L("关闭")) { selfUpdate.notice = nil }
             Button(L("打开日志")) {
                 NSWorkspace.shared.open(URL(fileURLWithPath: suUpdateDir()))
                 selfUpdate.notice = nil
@@ -2994,7 +2992,6 @@ struct MainWindow: View {
         } message: {
             Text(SelfUpdateModel.noticeText(selfUpdate.notice))
         }
-        .appTheme()
         // 「更新完成」:换包成功之后的第一眼弹一次(判据见 suPendingReleaseNotes)。挂在这一层,
         // 与当前停在哪一页无关 —— 更新是从首页或设置页点起来的,回来时页面可能已经不是原来那一页。
         .modifier(UpdateDoneSheet(model: selfUpdate))
@@ -3023,9 +3020,6 @@ struct MainWindow: View {
                                            name: state.deploySession?.serverName ?? "")
             }
         }
-        // 外观设置在这里真正生效。必须用 @AppStorage 让 SwiftUI 观察这个值,
-        // 否则用 UserDefaults 计算属性时切换不会触发重绘(实测点浅色/深色没反应)。
-        .appTheme()
     }
 
     private var sidebar: some View {
@@ -3117,7 +3111,7 @@ struct MainWindow: View {
                     }
                     .controlSize(.small)
                 }
-                Button(L("知道了")) { state.notice = nil }
+                Button(L("关闭")) { state.notice = nil }
                     .controlSize(.small)
             }
             .padding(.horizontal, 12).padding(.vertical, 7)
@@ -3381,7 +3375,7 @@ struct HomePage: View {
     private var aiBar: some View {
         HStack(spacing: 10) {
             Image(systemName: "sparkles").foregroundStyle(.tint)
-            TextField(L("描述你的开服需求,AI 帮你定制核心与插件…"), text: $aiInput)
+            TextField(L("描述服务器用途、所需核心或插件…"), text: $aiInput)
                 .textFieldStyle(.plain).onSubmit { sendQuickAi() }
             Button(L("发送")) { sendQuickAi() }
                 .buttonStyle(.borderedProminent).controlSize(.small)
@@ -3568,9 +3562,9 @@ struct ManagePage: View {
     private var unregisteredCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
-                Label(L("还没登记成服务器的游戏服务端"), systemImage: "shippingbox")
+                Label(L("尚未添加的游戏服务端"), systemImage: "shippingbox")
                     .font(.system(size: 13, weight: .semibold))
-                Text(L("这些是已经下载好的游戏服务端,登记后就能在服务器窗口启动、停止、看控制台。"))
+                Text(L("将已下载的服务端添加到服务器列表，即可启动、停止或查看控制台。"))
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 ForEach(unregisteredDirs, id: \.self) { name in
@@ -3582,18 +3576,18 @@ struct ManagePage: View {
                             Label(SteamPageChrome.PageLabels.register, systemImage: "plus.rectangle.on.folder")
                         }
                         .controlSize(.small)
-                        .help(L("登记后可在服务器窗口启动、停止、看控制台"))
+                        .help(L("添加后可在服务器窗口启动、停止或查看控制台"))
                         Button { reportOpen(openInFinder(serverDirPath(name))) } label: {
                             Label(SteamPageChrome.PageLabels.openDir, systemImage: "folder")
                         }.controlSize(.small)
                         Button {
                             try? FileManager.default.removeItem(atPath: serverDirPath(name))
-                            unregisteredNote = L("已删除已下载的服务端文件:") + name
+                            unregisteredNote = L("已删除服务端安装文件：") + name
                             unregisteredTick += 1
                             state.reload()
                         } label: { Label(SteamPageChrome.PageLabels.remove, systemImage: "trash") }
                             .controlSize(.small).tint(Design.danger)
-                            .help(L("只删除已下载的服务端文件,不影响其它服务器"))
+                            .help(L("仅删除此服务端的已下载文件。其他服务器将保留。"))
                     }
                     .padding(.vertical, 3)
                 }
@@ -3628,10 +3622,10 @@ struct ManagePage: View {
         Group {
             if state.servers.isEmpty && unregisteredDirs.isEmpty {
                 ContentUnavailableView {
-                    Label(L("还没有服务器"), systemImage: "server.rack")
+                    Label(L("暂无服务器"), systemImage: "server.rack")
                 } description: {
                     Text(state.loadError.isEmpty
-                         ? L("数据目录:") + "\(state.dataRoot)\n" + L("点右上角「+」新建,或从 Windows 版导入数据目录。")
+                         ? L("数据目录:") + "\(state.dataRoot)\n" + L("选择右上角的「+」创建服务器，或导入 Windows 版的数据目录。")
                          : state.loadError)
                 } actions: {
                     Button(L("重新读取")) { state.reload() }
@@ -3661,13 +3655,13 @@ struct ManagePage: View {
                             isPresented: Binding(get: { pendingDelete != nil },
                                                  set: { if !$0 { pendingDelete = nil } }),
                             titleVisibility: .visible) {
-            Button(L("删除(含服务器目录)"), role: .destructive) {
+            Button(L("删除服务器及其目录"), role: .destructive) {
                 if let s = pendingDelete { state.deleteServer(s.name) }
                 pendingDelete = nil
             }
             Button(L("取消"), role: .cancel) { pendingDelete = nil }
         } message: {
-            Text(L("会删除服务器记录、serverconfig 配置与 Servers/") + "\(pendingDelete?.name ?? "")" + L(" 下的全部文件(存档也在里面)。运行中的服务器请先停止。"))
+            Text(L("会删除服务器记录、serverconfig 配置与 Servers/") + "\(pendingDelete?.name ?? "")" + L(" 下的所有文件，包括存档。删除前请先停止服务器。"))
         }
         .navigationSubtitle("\(state.servers.count)" + L(" 个服务器 · ") + "\(state.runningServers.count)" + L(" 个运行中")
                             + (state.actionError.isEmpty ? "" : " · \(state.actionError)"))
@@ -3678,7 +3672,7 @@ struct ManagePage: View {
 @discardableResult
 func openInFinder(_ path: String, select: String? = nil) -> String {
     let fm = FileManager.default
-    guard !path.isEmpty else { return L("打不开:没有拿到对应的目录路径") }
+    guard !path.isEmpty else { return L("无法打开文件夹：未找到目录路径。") }
     let dir = path as NSString
     if let sel = select, !sel.isEmpty {
         let full = dir.appendingPathComponent(sel)
@@ -3706,7 +3700,7 @@ func alertUser(_ message: String, title: String = "") {
     a.messageText = title.isEmpty ? L("提示") : title
     a.informativeText = message
     a.alertStyle = .warning
-    a.addButton(withTitle: L("知道了"))
+    a.addButton(withTitle: L("关闭"))
     a.runModal()
 }
 
@@ -3717,7 +3711,7 @@ func reportOpen(_ message: String) {
 /// 禁用/启用资源文件 = 在 x.jar ↔ x.jar.lock 间改名(服务端只加载 .jar);目标名从剥掉 .lock 的真名推导,不会出现 x.jar.lock.lock。
 @discardableResult
 func setResourceLocked(path: String, lock: Bool) -> (ok: Bool, message: String) {
-    guard !path.isEmpty else { return (false, L("打不开:没有拿到对应的目录路径")) }
+    guard !path.isEmpty else { return (false, L("无法打开文件夹：未找到目录路径。")) }
     let fm = FileManager.default
     let name = (path as NSString).lastPathComponent
     let dir = (path as NSString).deletingLastPathComponent
@@ -4179,7 +4173,7 @@ func resolveCurseForgeFile(projectID: String, mc: String, loader: String,
                            completion: @escaping (CFResolvedFile?, String) -> Void) {
     let key = cfgString("ModpackConverter", "CurseForgeApiKey", "")
     guard !key.isEmpty else {
-        completion(nil, L("没有配置 CurseForge API Key"))
+        completion(nil, L("尚未配置 CurseForge API 密钥"))
         return
     }
     var base = cfgString("ModpackConverter", "CurseForgeBaseUrl", "https://api.curseforge.com")
@@ -4202,7 +4196,7 @@ func resolveCurseForgeFile(projectID: String, mc: String, loader: String,
             return
         }
         guard let files = obj["data"] as? [[String: Any]], !files.isEmpty else {
-            completion(nil, L("CurseForge 没有该版本/装载器的文件"))
+            completion(nil, L("CurseForge 未提供与所选游戏版本及加载器匹配的文件"))
             return
         }
         for f in files {
@@ -4223,7 +4217,7 @@ func resolveCurseForgeFile(projectID: String, mc: String, loader: String,
                 return
             }
         }
-        completion(nil, L("CurseForge 的文件都没有可用的下载地址(Key 可能无权下载)"))
+        completion(nil, L("CurseForge 未提供可用的下载地址。请检查 API 密钥的下载权限。"))
     }
 }
 
@@ -4624,7 +4618,7 @@ struct ModsPage: View {
                                 }
                             Toggle("MCIM", isOn: $useMcim)
                                 .toggleStyle(.checkbox).font(.system(size: 11)).fixedSize()
-                                .help(L("国内直连 Modrinth 常失败:开启后搜索与下载走 mod.mcimirror.top 镜像(直连失败时也会自动回退)"))
+                                .help(L("开启后，搜索和下载将使用 mod.mcimirror.top 镜像。关闭时优先直连 Modrinth，连接失败后自动尝试镜像。"))
                                 .help(L("国内网络直连 Modrinth 常失败:打开后搜索与下载都走 mod.mcimirror.top 镜像"))
                                 .onChange(of: useMcim) { _, v in
                                     cfgSet("Mods", "useMcim", v); page = 0; search()
@@ -4651,7 +4645,7 @@ struct ModsPage: View {
                                 Text(L("全部版本")).tag("all")
                             }
                             .labelsHidden().frame(width: 170)
-                            .help(L("默认只列与这台服务器游戏版本相符的资源;认不出或想找别的版本时选「全部版本」"))
+                            .help(L("默认显示与当前服务器版本匹配的资源。若版本未识别或需查找其他版本，请选择「全部版本」。"))
                             .onChange(of: versionFilter) { _, v in
                                 cfgSet("Mods", "versionFilter", v); page = 0; search()
                             }
@@ -4681,7 +4675,7 @@ struct ModsPage: View {
                                     Image(systemName: "exclamationmark.triangle.fill")
                                         .foregroundStyle(Design.warning)
                                     VStack(alignment: .leading, spacing: 6) {
-                                        Text(L("没有取到资源列表")).font(.system(size: 12, weight: .semibold))
+                                        Text(L("无法获取资源列表")).font(.system(size: 12, weight: .semibold))
                                         Text(why).font(.system(size: 11))
                                             .foregroundStyle(.secondary)
                                             .fixedSize(horizontal: false, vertical: true)
@@ -4694,7 +4688,7 @@ struct ModsPage: View {
                             }
                         case .empty:
                             HStack(spacing: 8) {
-                                Text(L("还没有结果"))
+                                Text(L("暂无搜索结果"))
                                     .font(.system(size: 11)).foregroundStyle(.tertiary)
                                 if !activeVersionFilter.isEmpty {
                                     Text(L("按服务器版本 ") + activeVersionFilter + L(" 没有匹配结果"))
@@ -4780,7 +4774,6 @@ struct ModsPage: View {
                       serverDir(chosen.name) == request.root else { return }
                 addToCart(request.hit, server: chosen, directory: request.directory, minecraft: minecraft, loader: loader)
             }
-            .appTheme()
         }
         .confirmationDialog(L("删除") + " " + (pendingRemoval?.file.baseName ?? "") + "?",
                             isPresented: Binding(get: { pendingRemoval != nil },
@@ -4794,7 +4787,7 @@ struct ModsPage: View {
             Button(L("取消"), role: .cancel) { pendingRemoval = nil }
         }
         .alert(L("提示"), isPresented: $showAlert) {
-            Button(L("知道了"), role: .cancel) { }
+            Button(L("关闭"), role: .cancel) { }
         } message: { Text(alertMessage) }
 
     }
@@ -4817,7 +4810,7 @@ struct ModsPage: View {
                     DisclosureGroup(isExpanded: $installedExpanded) {
                         VStack(alignment: .leading, spacing: 8) {
                             if mods.isEmpty && plugins.isEmpty {
-                                Text(L("没有已安装的模组或插件")).font(.caption).foregroundStyle(.secondary)
+                                Text(L("尚未安装模组或插件")).font(.caption).foregroundStyle(.secondary)
                             } else {
                                 contentList(mods, title: L("模组"), directory: "mods")
                                 contentList(plugins, title: L("插件"), directory: "plugins")
@@ -4829,7 +4822,7 @@ struct ModsPage: View {
                         Text(L("已安装内容")).font(.system(size: 13, weight: .semibold))
                     }
                 } else {
-                    Text(L("还没有服务器")).font(.caption).foregroundStyle(.secondary)
+                    Text(L("暂无服务器")).font(.caption).foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -5094,7 +5087,7 @@ struct ModsPage: View {
     }
 
     private func queueSelection(_ hit: ModHit) {
-        guard let server else { alertMessage = L("还没有服务器"); showAlert = true; return }
+        guard let server else { alertMessage = L("暂无服务器"); showAlert = true; return }
         let dir = destination(for: hit, server: server)
         let mc = mcVersionOf(server)
         let loader = detectedLoader(server, directory: dir)
@@ -5285,9 +5278,9 @@ struct JavaPage: View {
                 cardState[0] = nil
                 coreYunMajors = majors
                 if majors.isEmpty {
-                    status = L("芯创云没有返回 JDK 列表(可点「打开网页」手动下载)")
+                    status = L("无法获取芯创云 JDK 列表。可选择「打开网页」手动下载。")
                 } else {
-                    status = L("芯创云:") + L("共 ") + "\(majors.count)" + L(" 个版本") + L("(点卡片一键下载安装)")
+                    status = L("芯创云:") + L("共 ") + "\(majors.count)" + L(" 个版本") + L("（选择版本即可下载安装）")
                 }
             }
         }
@@ -5358,7 +5351,7 @@ Card {
                             }.fixedSize()
                         }
                         HStack(spacing: 8) {
-                            Text(L("点卡片即下载安装:解包到 CCGSL/Java/ 并登记到本机 JDK 列表,不动系统目录"))
+                            Text(L("选择版本即可下载安装。JDK 将保存在 CCGSL/Java/，并添加到本机 JDK 列表。系统目录保持不变。"))
                                 .font(.system(size: 11)).foregroundStyle(.secondary)
                             Button(L("Oracle JDK 官网")) {
                                 // 产品路径不许崩:URL(string:) 对含非法字符的串返回 nil,
@@ -5369,7 +5362,7 @@ Card {
                                     status = L("打不开 Oracle JDK 官网:地址无效")
                                 }
                             }.controlSize(.small)
-                            .help(L("Oracle 官方 JDK 下载页(需要 Oracle 账号;一般用 Temurin 就够了)"))
+                            .help(L("Oracle 官方 JDK 下载页（需要 Oracle 账号）。也可选择 Temurin。"))
                             if source == "coreyun" {
                                 Button(L("打开网页")) {
                                     if let u = URL(string: kCoreYunJdkWebPage) {
@@ -5408,7 +5401,7 @@ Card {
                                 .controlSize(.small)
                         }
                         if entries.isEmpty {
-                            Text(L("没有探测到 JDK · 可用下面的下载安装,或手动指定路径"))
+                            Text(L("未检测到 JDK。可在下方下载安装，或手动指定现有 JDK 的路径。"))
                                 .font(.system(size: 12)).foregroundStyle(.secondary)
                         } else {
                             ForEach(entries) { e in
@@ -5445,7 +5438,7 @@ Card {
                         Text(L("每台服务器可以指定各自的 JDK(与 Windows 端同一份 serverconfig 字段)"))
                             .font(.caption).foregroundStyle(.secondary)
                         if servers.isEmpty {
-                            Text(L("还没有服务器")).font(.system(size: 12)).foregroundStyle(.secondary)
+                            Text(L("暂无服务器")).font(.system(size: 12)).foregroundStyle(.secondary)
                         } else {
                             ForEach(servers) { s in
                                 let current = String(cString: ccgsl_server_get_java(s.name))
@@ -5528,13 +5521,13 @@ Card {
         // 这种情况必须提前说清楚,否则用户点了卡片只会看到"目录为空"。
         if v == 8 && pickedArch == "aarch64" {
             switch source {
-            case "temurin": return L("Apple Silicon 没有 Temurin 8:切到 Intel (x64) 可下载(103 MB)")
-            case "coreyun": return L("芯创云的 JDK 8 没有 Apple Silicon 版:切到 Intel (x64) 可下载")
-            default: return L("微软源不提供 Java 8:可改用 Temurin / 芯创云,或切到 Intel (x64)")
+            case "temurin": return L("Apple Silicon 版 Temurin 8 不可用。可切换至 Intel（x64）下载，大小约 103 MB。")
+            case "coreyun": return L("芯创云未提供 Apple Silicon 版 JDK 8。可切换至 Intel（x64）下载。")
+            default: return L("Microsoft 不提供 Java 8。请选择 Temurin 或芯创云，并切换至 Intel（x64）。")
             }
         }
-        if source == "coreyun" { return L("点卡片从芯创云下载 JDK ") + "\(v)" + L("(国内直链)") }
-        return source == "temurin" ? L("点卡片下载 Temurin ") + "\(v)" : L("点卡片下载 Microsoft JDK ") + "\(v)"
+        if source == "coreyun" { return L("从芯创云下载 JDK ") + "\(v)" + L("(国内直链)") }
+        return source == "temurin" ? L("下载 Temurin ") + "\(v)" : L("下载 Microsoft JDK ") + "\(v)"
     }
 
     private func install(major v: Int) {
@@ -5550,9 +5543,9 @@ Card {
             }
             cardBusy.remove(v)
             cardState[v] = L("已取消")
-            return [L("① 下载进程:已请求停止,未完成的分段由核心清理"),
-                    L("② 没有半成品装进 Java 列表:解包与登记没开始"),
-                    L("③ 可以重新点这张卡上的安装按钮重来")]
+            return [L("① 已请求停止下载，未完成的下载分片将自动清理。"),
+                    L("② 解包和登记尚未开始，Java 列表未更改。"),
+                    L("③ 如需重试，请再次选择该版本并开始安装。")]
         }
         let arch = pickedArch
         if source == "coreyun" {
@@ -5634,7 +5627,7 @@ Card {
                 DispatchQueue.main.async {
                     cardBusy.remove(v)
                     cardState[v] = (v == 8 && arch == "aarch64")
-                        ? L("芯创云的 JDK 8 没有 Apple Silicon 版:切到 Intel (x64) 再点一次")
+                        ? L("芯创云未提供 Apple Silicon 版 JDK 8。请切换至 Intel（x64）后重新下载。")
                         : L("芯创云该架构目录为空,可点「打开网页」手动下载")
                     state.finishInstallTask(taskID, ok: false, message: cardState[v] ?? L("没有可用的版本"))
                 }
@@ -5646,7 +5639,7 @@ Card {
                     cardBusy.remove(v)
                     cardState[v] = L("芯创云没取到下载地址(可点「打开网页」手动下载)")
                     state.finishInstallTask(taskID, ok: false,
-                                            message: cardState[v] ?? L("没有取到下载地址"))
+                                            message: cardState[v] ?? L("无法获取下载地址"))
                     return
                 }
                 let stale2 = (state.downloadsDir as NSString).appendingPathComponent(pick)
@@ -5906,11 +5899,11 @@ enum SteamCompat {
         switch self {
         case .native: "✅ " + L("可以开服")
         case .needsContainer: containerReady
-            ? "⚠️ " + L("可以开服,但速度较慢")
-            : "⚠️ " + L("需要先装运行环境")
-        case .unsupported: "❌ " + L("本机开不了")
-        case .confirmedUnsupported: "❌ " + L("本机开不了(实测)")
-        case .untested: "⚠️ " + L("还没测过")
+            ? "⚠️ " + L("可以开服，性能可能较低")
+            : "⚠️ " + L("需要先安装运行环境")
+        case .unsupported: "❌ " + L("本机不支持")
+        case .confirmedUnsupported: "❌ " + L("本机不支持（已验证）")
+        case .untested: "⚠️ " + L("尚未验证")
         }
     }
     // 无环境信息时兜底文案要保守:只说需要先装运行环境,不承诺可跑
@@ -6010,8 +6003,8 @@ let kSteamConfirmedUnsupported: [String: ConfirmedUnsupported] = [
 /// 「能不能下载/开服」的统一闸门:nil = 放行,否则是拦住的原因;界面与 CLI 自检走同一关,给用户看的是 userNote。
 func steamDownloadBlocked(appid: String) -> String? {
     guard let e = kSteamConfirmedUnsupported[appid] else { return nil }
-    return L("本机开不了") + " · " + e.label + L("(实测 ") + e.date + L("):") + e.userNote
-        + L("不会开始下载 —— 请换一款,或把它放到 Linux 服务器上开。")
+    return L("本机不支持") + " · " + e.label + L("(实测 ") + e.date + L("):") + e.userNote
+        + L("下载未开始。请选择其他游戏，或在 Linux 服务器上部署。")
 }
 
 enum SteamCompatJudge {
@@ -6046,7 +6039,7 @@ enum SteamCompatJudge {
             if rosettaAvailable {
                 return (.native, L("可以开服:这款游戏的服务端能直接在这台 Mac 上运行"), tech)
             }
-            return (.unsupported, L("本机开不了:还缺一个兼容组件,装好就能开"),
+            return (.unsupported, L("缺少运行所需的兼容组件，请先安装。"),
                     tech + L(";本机 Rosetta 不可用,无法确认这个 macOS 服务端是 arm64 原生还是 x86-64"
                              + "(实测 Rosetta 可用时它是能跑的)"))
         }
@@ -6059,7 +6052,7 @@ enum SteamCompatJudge {
             let tech = L("依据:该 AppID 的内容 depot 没标平台,但 AppID 的 oslist 含 linux")
             return (.needsContainer, userContainerClause(containerReady), tech)
         }
-        return (.unsupported, L("本机开不了:这款游戏只提供 Windows 版服务端"),
+        return (.unsupported, L("该游戏仅提供 Windows 版服务端。"),
                 L("依据:只有 Windows 服务端 depot;产品提供的容器是 Linux 容器,"
                   + "Windows 可执行文件在里面同样跑不起来(要 Wine,本阶段不提供),也没有 macOS 版可下载"))
     }
@@ -6067,8 +6060,8 @@ enum SteamCompatJudge {
     // 「需要先装运行环境」这一档分两句:前半是事实(服务端不是 Mac 版),后半说现在能不能开
     private static func userContainerClause(_ containerReady: Bool) -> String {
         containerReady
-            ? L("可以开服,但速度较慢:需要在运行环境里跑")
-            : L("需要先装运行环境:装好后这一款就能开服")
+            ? L("可以开服。此游戏需要通过运行环境启动，性能可能较低。")
+            : L("需要先安装运行环境，安装后即可启动此游戏的服务器。")
     }
 
     static func containerClauseTech(_ containerReady: Bool) -> String {
@@ -7679,7 +7672,7 @@ func steamSpaceCheck(need: SteamSpaceNeed, freeBytes: Int64) -> SteamSpaceCheck 
     if freeBytes < 0 {
         c.ok = true
         c.freeUnknown = true
-        c.message = L("未能读到目标盘的可用空间(不影响部署,但没法替你把这一关)。") + "\n"
+        c.message = L("无法读取目标磁盘的可用空间。可以继续安装，请先确认剩余空间充足。") + "\n"
             + L("需求估算:") + spaceGB(need.requiredBytes) + estTag + "\n"
             + L("判据:") + need.source
         return c
@@ -8162,7 +8155,7 @@ func steamCompat(for game: SteamGame, rosetta: Bool,
     }
     guard let s = kSteamCompatSeeds[game.appid] else {
         return SteamCompatInfo(compat: .untested,
-                               reason: L("还没测过这款游戏,暂时不能一键开服"),
+                               reason: L("此游戏的服务端尚未验证，暂不支持自动开服。"),
                                techNote: L("技术记录:没有这款 AppID 的 depot 依据(内置快照未收录)—— "
                                            + "没在本机实测过,所以不写「可以开服」也不写「本机开不了」;"
                                            + "点「实测刷新」会用 api.steamcmd.net 现查 depot 元数据再判"),
@@ -8821,11 +8814,11 @@ struct ContainerRuntimeInfo {
     var summary: String {
         switch state {
         case .ready:
-            return containerRuntimeDisplayName(self) + L("已就绪 —— 需要它的游戏可以开服")
+            return containerRuntimeDisplayName(self) + L("已就绪，可启动依赖此环境的游戏服务器。")
         case .installedNotRunning:
-            return L("运行环境还没启动 —— 现在开不了需要它的游戏,先点下面的按钮启动")
+            return L("运行环境尚未启动。请先启动运行环境，再启动依赖它的游戏服务器。")
         case .notInstalled:
-            return L("还没装运行环境 —— 只有一部分游戏需要它,装好之后即可开服")
+            return L("尚未安装运行环境。若所选游戏需要此环境，请先安装。")
         case .unsupportedOS:
             return L("这类服务器需要 macOS 26 及以上(本机为 ")
                 + "\(osMajor == 0 ? L("未知版本") : "\(osMajor)")" + L("),本机暂时开不了")
@@ -8983,7 +8976,7 @@ func containerReadySummary(runtime: ContainerRuntimeInfo, steamcmdReady: Bool = 
     parts.append(containerRuntimeDisplayName(runtime)
                  + (runtime.serverVersion.isEmpty ? "" : " " + runtime.serverVersion))
     parts.append(L("可以开服"))
-    parts.append(steamcmdReady ? L("下载工具已就绪") : L("下载工具还没准备好"))
+    parts.append(steamcmdReady ? L("下载工具已就绪") : L("下载工具尚未就绪"))
     return parts.joined(separator: " · ")
 }
 
@@ -9015,19 +9008,19 @@ func appleContainerGuideStepSet(brewPath: String = "/opt/homebrew/bin/brew",
     let mirror = mirrorHost.isEmpty ? registryMirrorHost(RegistryMirrorInfo.recommended[0]) : mirrorHost
     return [
         AppleContainerGuideStep(
-            index: 1, title: L("安装 Homebrew(若没有)"),
+            index: 1, title: L("安装 Homebrew（已安装可跳过）"),
             command: "/bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\""),
         AppleContainerGuideStep(index: 2, title: L("安装运行环境"),
                                 command: brew + " install container"),
         AppleContainerGuideStep(index: 3, title: L("启动运行环境"),
                                 command: "container system start"),
         AppleContainerGuideStep(
-            index: 4, title: L("设置下载加速(由应用自动完成,你不用改任何文件)"),
+            index: 4, title: L("配置下载加速"),
             command: "# 无需手动配置:部署时应用会把镜像名写成\n#   " + mirror + "/library/alpine\n"
                 + "# 想手工核对(也是下一步会跑的那条):\ncontainer image pull --progress none "
                 + mirror + "/library/alpine"),
         AppleContainerGuideStep(
-            index: 5, title: L("验证能不能开服"),
+            index: 5, title: L("验证开服环境"),
             command: "container run --rm --platform linux/amd64 " + mirror + "/library/alpine uname -m"),
     ]
 }
@@ -9045,14 +9038,14 @@ func containerDetailsText(runtime: ContainerRuntimeInfo,
         parts.append(containerUnsupportedNote(runtime: runtime))
         parts.append(containerUnsupportedNextStep(runtime: runtime))
     } else {
-        parts.append(L("开服环境:还没装好"))
+        parts.append(L("开服环境尚未就绪"))
         parts.append(runtime.detail)
     }
     parts.append(L("Steam 下载工具") + ":" + (readiness?.label ?? L("纳入环境检测")))
     if let readiness, readiness.ready {
         parts.append(L("版本 ") + readiness.facts.version)
     } else {
-        parts.append(L("未就绪时可一键准备(官方 Valve 源,约 2.4MB)"))
+        parts.append(L("可使用「一键准备」从 Valve 官方下载，约 2.4 MB。"))
     }
     return parts.joined(separator: " · ")
 }
@@ -9060,15 +9053,15 @@ func containerDetailsText(runtime: ContainerRuntimeInfo,
 func containerPageTexts(runtime: ContainerRuntimeInfo,
                         steps: [ContainerGuideStep]) -> [String] {
     var out: [String] = []
-    out += [L("环境检测"), L("开服前先装好运行环境;进入本页即自动检测。"),
-            L("这台 Mac 上暂时开不了这类服务器;本页只如实说明。"),
+    out += [L("环境检测"), L("开服前请安装运行环境。打开此页时将自动检测安装状态。"),
+            L("当前 Mac 暂不支持此类服务器。"),
             L("按步骤安装"), L("一键补齐"), L("重新检测"), L("正在检测…"),
-            L("进分页向导:一页做一件事,带实时状态与可复制的命令"),
-            L("补不了:Homebrew 还没有(先在上面用终端装),或五步都已完成"),
-            L("把剩余步骤依次跑完:每步一页,带实时输出与成功/失败"),
-            L("缺 Homebrew:这一步只能在终端完成(安装过程会问你是否继续,可能要输入开机密码)。"
-              + "装完点「重新检测」,之后才能一键补齐。"),
-            L("还需要装一个系统兼容组件,才能下载游戏服务端。点右边按钮在终端安装(需要输入开机密码)。"),
+            L("逐步查看安装进度和所需命令。"),
+            L("请确认 Homebrew 已安装，且仍有待完成的步骤。"),
+            L("按顺序执行剩余步骤，并显示每一步的输出和结果。"),
+            L("请先在终端安装 Homebrew。安装程序会要求确认，也可能需要输入 Mac 登录密码。"
+              + "安装后选择「重新检测」，再继续配置运行环境。"),
+            L("下载游戏服务端前，请先安装所需的兼容组件。选择安装按钮后，请在终端输入 Mac 登录密码。"),
             containerDetectSummary(steps: steps), containerGuideShowsSteps(runtime: runtime) ? "" : ""]
     out += [runtime.summary, runtime.detail, runtime.nextStep, runtime.badge,
             containerUnsupportedNote(runtime: runtime),
@@ -9084,9 +9077,9 @@ func containerPageTexts(runtime: ContainerRuntimeInfo,
             containerDetailsText(runtime: runtime,
                                  probe: currentContainerBackend(facts: cachedContainerBackendFacts())),
             portMappingRowTitle(), portMappingNote(),
-            L("游戏目录:服务器能直接读写(不用额外设置)"),
+            L("服务器可直接读写游戏目录。"),
             L("运行环境详情"), L("运行环境"), L("开服环境就绪"),
-            L("开服环境:已就绪"), L("开服环境:还没装好"),
+            L("开服环境:已就绪"), L("开服环境尚未就绪"),
             L("端口:开服需要的端口会自动映射到本机"),
             L("没有可用的运行环境")]
     out += ContainerReadyEntry.allCases.map { $0.title }
@@ -9100,8 +9093,8 @@ func containerPageTexts(runtime: ContainerRuntimeInfo,
             AutoFillStepState.pending.label, AutoFillStepState.running.label,
             AutoFillStepState.done.label, AutoFillStepState.failed.label]
     out += [L("Steam 下载工具"), L("一键准备"), L("检测"),
-            L("纳入环境检测"), L("未就绪时可一键准备(官方 Valve 源,约 2.4MB)"),
-            L("Steam 下载工具用于下载游戏服务端文件;没装好时可以点「一键准备」自动装好"),
+            L("纳入环境检测"), L("可使用「一键准备」从 Valve 官方下载，约 2.4 MB。"),
+            L("Steam 下载工具用于获取游戏服务端文件。选择「一键准备」即可安装。"),
             steamcmdReadiness(facts: SteamcmdFacts(scriptPath: "/x", exists: true,
                                                    executable: true, version: "1")).label,
             steamcmdReadiness(facts: SteamcmdFacts(scriptPath: "/x")).label,
@@ -9115,14 +9108,14 @@ func containerExecHintText(_ action: ContainerExecAction) -> String? {
     switch action {
     case .install:
         return brewCliPath().isEmpty
-            ? L("先装 Homebrew(第 2 页),再回来执行这一步。")
-            : L("看上面的输出:常见原因是网络拉不到安装包,或下载加速还没配好。")
+            ? L("请先在第 2 页安装 Homebrew，然后返回此处继续。")
+            : L("请查看上方的输出，并检查网络连接和下载加速设置。")
     case .start:
         return L("看上面的输出:常见原因是服务已经起了,或首次启动要联网下载但网络不通 —— 点「重新检测」核对。")
     case .mirrors:
-        return L("下载不动最常见:确认网络能访问加速器域名,或到设置里核对加速器地址。")
+        return L("若下载无进展，请确认网络可访问加速器，或在设置中核对加速器地址。")
     case .verify:
-        return L("下载不动最常见:回第 5 页(下载加速)先跑一次「一键拉取镜像」。")
+        return L("若下载无进展，请返回第 5 页「下载加速」，选择「一键拉取镜像」。")
     }
 }
 
@@ -9247,7 +9240,7 @@ func portMappingRowTitle() -> String {
 }
 
 func portMappingNote() -> String {
-    L("开服需要的端口会自动开放到本机,不用手动设置")
+    L("服务器所需端口会自动映射到本机。")
 }
 
 
@@ -9270,7 +9263,7 @@ enum ContainerGuideStepState {
         switch self {
         case .done: L("已完成")
         case .todo: L("未完成")
-        case .unknown: L("待前一步")
+        case .unknown: L("等待上一步完成")
         }
     }
     var tint: Color {
@@ -9298,12 +9291,12 @@ enum ContainerWizardPage: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .intro: L("为什么要先装运行环境")
-        case .brew: L("安装 Homebrew(若没有)")
+        case .intro: L("运行环境要求")
+        case .brew: L("安装 Homebrew（已安装可跳过）")
         case .install: L("安装运行环境")
         case .start: L("启动运行环境")
         case .mirrors: L("设置下载加速")
-        case .verify: L("验证能不能开服")
+        case .verify: L("验证开服环境")
         }
     }
     var shortTitle: String {
@@ -9318,12 +9311,12 @@ enum ContainerWizardPage: Int, CaseIterable, Identifiable {
     }
     var subtitle: String {
         switch self {
-        case .intro: L("下面五页按顺序做完就能开服,已经做好的会自动跳过")
-        case .brew: L("已有就跳过;它会用来安装下一步的运行环境")
-        case .install: L("一条命令装好,装完会自动检测")
-        case .start: L("一条命令启动,不需要输入密码")
-        case .mirrors: L("游戏服务端文件比较大,这里先把下载加速配好")
-        case .verify: L("真跑一次测试,确认这台 Mac 能开服")
+        case .intro: L("请按顺序完成以下五个步骤。已完成的步骤会自动跳过。")
+        case .brew: L("下一步将使用 Homebrew 安装运行环境。已安装时可跳过此步。")
+        case .install: L("执行安装命令后，将自动检测安装结果。")
+        case .start: L("执行命令即可启动，无需输入密码。")
+        case .mirrors: L("配置下载加速，以便获取较大的游戏服务端文件。")
+        case .verify: L("运行测试，验证此 Mac 的开服环境。")
         }
     }
 }
@@ -9341,7 +9334,7 @@ enum ContainerExecAction: Int {
         case .install: L("安装运行环境")
         case .start: L("启动运行环境")
         case .mirrors: L("设置下载加速")
-        case .verify: L("验证能不能开服")
+        case .verify: L("验证开服环境")
         }
     }
 }
@@ -9539,18 +9532,18 @@ func longTaskSpec(for kind: LongTaskKind) -> LongTaskSpec {
 
 enum EnvDeleteChrome {
     static var title: String { L("删除环境") }
-    static var subtitle: String { L("把运行环境卸载/重置成没装过的样子;这一步不可逆。") }
-    static var promise: String { L("不会删除你的服务器与存档") }
+    static var subtitle: String { L("此操作将移除所选的运行环境数据或工具，删除后无法恢复。") }
+    static var promise: String { L("服务器文件和游戏存档将保留") }
     static var confirm: String { L("删除") }
     static var cancel: String { L("取消") }
     static var dryRunTitle: String { L("将删除这些") }
-    static var nothingToDelete: String { L("没有需要删除的内容:这台 Mac 上现在没有装好的运行环境。") }
-    static var stopService: String { L("停止正在运行的运行环境") }
-    static var vmData: String { L("删除虚拟机与镜像数据(镜像会被清掉 —— 下次装回来要重新下载)") }
+    static var nothingToDelete: String { L("当前 Mac 尚未安装运行环境，无需删除。") }
+    static var stopService: String { L("停止运行环境服务") }
+    static var vmData: String { L("删除虚拟机和镜像数据（再次安装时需重新下载镜像）") }
     static var removeCLI: String { L("同时卸载命令行工具") }
-    static var removeCLINote: String { L("工具是装运行环境时一起装的;勾上会把工具本身也删掉,比只删数据更彻底。") }
-    static var runningWarning: String { L("这些服务器正在运行,删除环境会先停掉它们:") }
-    static var busyNote: String { L("删除过程会放进「任务中心」,可以随时取消。") }
+    static var removeCLINote: String { L("勾选此项将同时卸载运行环境的命令行工具。") }
+    static var runningWarning: String { L("删除运行环境前，将先停止以下服务器：") }
+    static var busyNote: String { L("可在「任务中心」查看删除进度或取消任务。") }
     static var text: [String] {
         [title, subtitle, promise, dryRunTitle, nothingToDelete,
          stopService, vmData, removeCLI, removeCLINote, runningWarning, busyNote, confirm, cancel]
@@ -9854,11 +9847,11 @@ func containerGuideSteps(brewPath: String, runtime: ContainerRuntimeInfo,
 
     steps.append(ContainerGuideStep(
         index: 1,
-        title: L("安装 Homebrew(若没有)"),
-        detail: L("已有就跳过这一步;它会用来安装下一步的运行环境。"),
+        title: L("安装 Homebrew（已安装可跳过）"),
+        detail: L("下一步将使用 Homebrew 安装运行环境。若已安装，可跳过此步。"),
         command: "/bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\"",
         state: brewPath.isEmpty ? .todo : .done,
-        evidence: brewPath.isEmpty ? L("还没装") : L("已安装"),
+        evidence: brewPath.isEmpty ? L("未安装") : L("已安装"),
         techEvidence: brewPath.isEmpty
             ? L("没找到 brew(/opt/homebrew/bin/brew 与 /usr/local/bin/brew 都不存在)")
             : "brew → " + brewPath))
@@ -9867,11 +9860,11 @@ func containerGuideSteps(brewPath: String, runtime: ContainerRuntimeInfo,
     steps.append(ContainerGuideStep(
         index: 2,
         title: L("安装运行环境"),
-        detail: L("一部分游戏的服务端只能在这个运行环境里跑。点「一键执行」装好即可,"
-                  + "装完会自动检测。"),
+        detail: L("部分游戏需要此运行环境。选择「一键执行」开始安装，"
+                  + "安装后将自动检测。"),
         command: installCmd,
         state: brewPath.isEmpty ? .unknown : (cliFound ? .done : .todo),
-        evidence: brewPath.isEmpty ? L("待前一步") : (cliFound ? L("已装好") : L("还没装")),
+        evidence: brewPath.isEmpty ? L("等待上一步完成") : (cliFound ? L("已安装") : L("未安装")),
         techEvidence: cliFound
             ? "container → " + (backendProbe?.cliPath ?? containerBackendCLIPath(.apple))
             : L("没有 container CLI(装法:") + installCmd + ")"))
@@ -9879,20 +9872,20 @@ func containerGuideSteps(brewPath: String, runtime: ContainerRuntimeInfo,
     steps.append(ContainerGuideStep(
         index: 3,
         title: L("启动运行环境"),
-        detail: L("点「一键执行」启动一次就行;之后每次开机自动可用,不需要输入密码。"),
+        detail: L("选择「一键执行」启动运行环境。之后会随系统启动，无需输入密码。"),
         command: "container system start",
         state: cliFound ? (serviceReady ? .done : .todo) : .unknown,
-        evidence: cliFound ? (serviceReady ? L("正在运行") : L("还没启动")) : L("待前一步"),
-        techEvidence: L("服务状态:") + (serviceReady ? L("running") : L("没在跑"))
+        evidence: cliFound ? (serviceReady ? L("正在运行") : L("未启动")) : L("等待上一步完成"),
+        techEvidence: L("服务状态:") + (serviceReady ? L("running") : L("未运行"))
             + " · " + L("查状态:") + "container system status"
             + (serviceReady ? "" : L(" · 起服务:") + "container system start")))
 
     // 五步判据(前一步未完成则后面 unknown):①brew 在 /opt/homebrew/bin 或 /usr/local/bin ②container CLI 在 ③status 报 running ④加速器域名已定 ⑤uname -m = x86_64
     steps.append(ContainerGuideStep(
         index: 4,
-        title: L("设置下载加速(由应用自动完成,你不用改任何文件)"),
-        detail: L("游戏服务端文件比较大,直连下载会超时,所以要带上下载加速地址。"
-                  + "这一步应用会自动配好,你不用改任何文件。"),
+        title: L("配置下载加速"),
+        detail: L("较大的服务端文件可能需要下载加速。"
+                  + "应用将自动配置下载加速，无需手动修改文件。"),
         command: "# 无需手动配置:部署时应用会把镜像名写成\n#   " + recommendedMirror + "/library/alpine\n"
             + "# 想手工核对(也是下一步会跑的那条):\ncontainer image pull --progress none "
             + recommendedMirror + "/library/alpine",
@@ -9906,17 +9899,17 @@ func containerGuideSteps(brewPath: String, runtime: ContainerRuntimeInfo,
 
     steps.append(ContainerGuideStep(
         index: 5,
-        title: L("验证能不能开服"),
+        title: L("验证开服环境"),
         detail: L("真跑一次测试,确认这台 Mac 能开服。点「立即验证」开始,"
                   + "第一次要下载测试包,可能要等一会儿。"),
         command: "container run --rm --platform linux/amd64 " + (recommendedMirror.isEmpty
             ? "alpine" : recommendedMirror + "/library/alpine") + " uname -m",
         state: serviceReady ? (amd64.ok ? .done : .todo) : .unknown,
         evidence: serviceReady
-            ? (amd64.ok ? L("已通过:能开服") : L("还没验证(点「立即验证」)"))
-            : L("待前一步"),
+            ? (amd64.ok ? L("已通过:能开服") : L("尚未验证，请选择「立即验证」。"))
+            : L("等待上一步完成"),
         techEvidence: amd64.detail.isEmpty
-            ? L("还没有跑过这条验证(点「立即验证」)")
+            ? L("尚无验证结果。请选择「立即验证」。")
             : amd64.detail + (amd64.at.isEmpty ? "" : " · " + L("验证时间 ") + amd64.at)))
     return steps
 }
@@ -9979,23 +9972,23 @@ struct SteamcmdReadiness: Equatable {
     var label: String {
         switch state {
         case .ready: L("下载工具已就绪")
-        case .missing: L("还没装,点「一键准备」")
-        case .notExecutable: L("装了一半,点「一键准备」重试")
-        case .noVersion: L("首次初始化没跑完,点「一键准备」重试")
+        case .missing: L("尚未安装，请选择「一键准备」。")
+        case .notExecutable: L("安装未完成，请选择「一键准备」重试。")
+        case .noVersion: L("首次初始化未完成，请选择「一键准备」重试。")
         }
     }
     var detail: String {
-        let path = facts.scriptPath.isEmpty ? L("(还没有可用的数据目录)") : facts.scriptPath
+        let path = facts.scriptPath.isEmpty ? L("（数据目录不可用）") : facts.scriptPath
         switch state {
         case .ready:
             return L("版本 ") + facts.version
                 + (facts.versionSource.isEmpty ? "" : "(" + facts.versionSource + ")")
         case .missing:
-            return L("还没下载过 —— 点「一键准备」自动装好")
+            return L("尚未下载。选择「一键准备」即可安装。")
         case .notExecutable:
-            return L("文件装了但还不能运行 —— 点「一键准备」重装一次")
+            return L("下载工具无法运行。请选择「一键准备」重新安装。")
         case .noVersion:
-            return L("首次初始化没跑完 —— 点「一键准备」重试一次")
+            return L("首次初始化未完成。请选择「一键准备」重试。")
         }
     }
     var techDetail: String {
@@ -10984,10 +10977,10 @@ func dataRootSharedWithVM(_ root: String,
     if seen {
         // 用户语言:只说"服务器能读写你的游戏目录";技术口径(经哪个后端、挂载命令)
         // 由调用方放进 tooltip 与日志。
-        return (true, L("服务器能直接读写你的游戏目录,不用额外设置"))
+        return (true, L("服务器可直接读写游戏目录，无需额外设置。"))
     }
-    return (false, L("读取游戏目录失败 —— 常见原因:目录不存在、没有权限、或运行环境没在跑。"
-                     + "技术记录(命令与输出):\n") + useCli + " " + detached.joined(separator: " ")
+    return (false, L("无法读取游戏目录。请检查目录是否存在、访问权限是否正确，以及运行环境是否已启动。"
+                     + "\n诊断信息（命令和输出）\n") + useCli + " " + detached.joined(separator: " ")
            + "\n" + String(r.out.suffix(300)))
 }
 
@@ -11699,7 +11692,7 @@ enum SteamCardsSection: String, CaseIterable {
 
     var index: String { "1" }
     var title: String { L("游戏与兼容性") }
-    var note: String { L("点卡片上的按钮就能装;开不了的会写清原因") }
+    var note: String { L("选择游戏即可查看安装选项及兼容性说明。") }
 }
 
 // 空串 = 该分区不显示说明；文案面向用户，不出现 depot/egg/容器路线等内部名词，技术口径只在技术记录与日志里。
@@ -11707,7 +11700,7 @@ enum SteamPageChrome {
     // 语料 = Steam 页始终会渲染的文案（分区标题/说明/就绪行/入口/标签/按钮/弹窗文案）；必须与视图同源，自检断言扫的就是它。
     static var title: String { L("Steam 游戏") }
     static var subtitle: String {
-        L("挑一款游戏,点「安装并开服」就会自动下载并启动")
+        L("选择游戏后，点击「安装并开服」即可下载并启动服务端。")
     }
 
     // 副标题只讲用户要做的三件事（挑游戏→点按钮→开服），不写 depot/Rosetta/阶段划分等开发口径。
@@ -11717,9 +11710,9 @@ enum SteamPageChrome {
         static var install: String { L("安装并开服") }
         static var installSlow: String { L("安装并开服(较慢)") }
         static var installEnvFirst: String { L("先装运行环境") }
-        static var cantRun: String { L("本机开不了") }
+        static var cantRun: String { L("本机不支持") }
         static var manual: String { L("需要手动搭建") }
-        static var why: String { L("为什么开不了") }
+        static var why: String { L("无法启动的原因") }
         static var showReason: String { L("查看原因") }
         static var tested: String { L("已实测") }
     }
@@ -11732,15 +11725,15 @@ enum SteamPageChrome {
         static var openDir: String { L("打开文件夹") }
         static var remove: String { L("删除") }
         static var installNameHint: String { L("服务器名必填;端口会被自动检查") }
-        static var installFields: String { L("可配置项(不改就用默认值)") }
-        static var installNoFields: String { L("这款游戏没有可配置项,直接安装即可。") }
+        static var installFields: String { L("安装选项（可保留默认值）") }
+        static var installNoFields: String { L("此游戏无需额外配置，可直接安装。") }
         static var installReadOnly: String { L("(不可修改)") }
-        static var installFooter: String { L("安装会在后台进行,进度与日志在「任务中心」里看") }
+        static var installFooter: String { L("安装将在后台进行。可在「任务中心」查看进度和日志。") }
         static var installStart: String { L("开始安装") }
         static var cancel: String { L("取消") }
         static var waiting: String { L("(等待输出…)") }
         static var noOutput: String { L("暂无输出") }
-        static var logSheetTip: String { L("弹窗可随时关闭,安装不受影响") }
+        static var logSheetTip: String { L("可以关闭此窗口，安装将继续。") }
     }
 
     static func readyLineText(runtime: ContainerRuntimeInfo, steamcmdReady: Bool) -> [String] {
@@ -11775,14 +11768,14 @@ enum SteamPageChrome {
                                        containerReady: true).reason,
                 SteamCompatJudge.judge(depots: linuxFact, appOslist: ["linux"], rosettaAvailable: true).reason,
                 SteamCompatJudge.judge(depots: winFact, appOslist: ["windows"], rosettaAvailable: true).reason,
-                L("还没测过这款游戏,暂时不能一键开服"),
+                L("此游戏的服务端尚未验证，暂不支持自动开服。"),
                 L("需要手动搭建:这款不通过 Steam 下载,不能一键开服")]
         out += [CardAction.install, CardAction.installSlow, CardAction.installEnvFirst,
                 CardAction.cantRun, CardAction.manual, CardAction.why, CardAction.showReason,
                 CardAction.tested]
         out += [L("按 AppID 安装"), L("手动安装"),
-                L("列表里没有的款:填 AppID 与服务器名就能装;装完在「服务器」页启动。"),
-                L("列表里没有的款:填 AppID 与服务器名,一样能装;装完在「服务器」页启动")]
+                L("若列表中未列出所需游戏，请输入 AppID 和服务器名称。安装完成后，可在「服务器」页启动。"),
+                L("可以输入 AppID 和服务器名称来安装列表外的游戏。安装完成后，可在「服务器」页启动。")]
         out += [PageLabels.openLog, PageLabels.clear, PageLabels.logReadOnly,
                 PageLabels.register, PageLabels.openDir, PageLabels.remove, PageLabels.installNameHint,
                 PageLabels.installFields, PageLabels.installNoFields, PageLabels.installReadOnly,
@@ -11953,7 +11946,7 @@ private struct SteamInstallSheet: View {
                     }.frame(width: 250)
                     Spacer()
                 }
-                Text(L("列表里没有的款:填 AppID 与服务器名就能装;装完在「服务器」页启动。"))
+                Text(L("若列表中未列出所需游戏，请输入 AppID 和服务器名称。安装完成后，可在「服务器」页启动。"))
                     .font(.system(size: 10)).foregroundStyle(.tertiary)
             } else if let g = request.game {
                 Text("AppID \(g.appid)"
@@ -12047,7 +12040,7 @@ private struct SteamInstallSheet: View {
                         .textSelection(.enabled)
                     HStack {
                         Spacer()
-                        Button(L("知道了")) { spaceBlock = nil }
+                        Button(L("关闭")) { spaceBlock = nil }
                             .keyboardShortcut(.defaultAction)
                     }
                 }
@@ -12187,11 +12180,10 @@ struct SteamPage: View {
         }
         // 未就绪 → 环境检测页（闸门），就绪 → 资源卡片页；向导与一键补齐是二级页面，失败停在失败那一步；路由由 runtime 驱动，故自动切页。
         // 「删除环境」的确认框挂在路由之上:检测页与就绪页的入口共用同一个弹窗(不复制一份)。
-        .sheet(isPresented: $envDeletePlanShown) { envDeleteConfirmSheet.appTheme() }
+        .sheet(isPresented: $envDeletePlanShown) { envDeleteConfirmSheet }
         .sheet(item: $installRequest) { request in
             SteamInstallSheet(request: request, existingNames: state.servers.map(\.name),
                               runtimeReady: runtime.ready, onStart: startSteamInstall)
-                .appTheme()
         }
         // 安装弹窗挂在路由之上：未就绪（检测页）时 --steam-install-sheet 这类开关仍能弹出，不因整页换页而失效。
         .onChange(of: state.deploySession?.phase) { _, phase in
@@ -12309,7 +12301,7 @@ struct SteamPage: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("环境检测")).font(.title3).bold()
-                        Text(L("这台 Mac 上暂时开不了这类服务器;本页只如实说明。"))
+                        Text(L("当前 Mac 暂不支持此类服务器。"))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -12361,7 +12353,7 @@ struct SteamPage: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("环境检测")).font(.title3).bold()
-                        Text(L("开服前先装好运行环境和下载工具;进入本页即自动检测。"))
+                        Text(L("开服前请安装运行环境和下载工具。打开此页时将自动检测安装状态。"))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -12421,7 +12413,7 @@ struct SteamPage: View {
                     HStack(alignment: .top, spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 11)).foregroundStyle(Design.warning)
-                        Text(L("还需要装一个系统兼容组件,才能下载游戏服务端。点右边按钮在终端安装(需要输入开机密码)。"))
+                        Text(L("下载游戏服务端前，请先安装所需的兼容组件。选择安装按钮后，请在终端输入 Mac 登录密码。"))
                             .font(.system(size: 11)).foregroundStyle(Design.warning)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer()
@@ -12437,8 +12429,8 @@ struct SteamPage: View {
                     HStack(alignment: .top, spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 11)).foregroundStyle(Design.warning)
-                        Text(L("缺 Homebrew:这一步只能在终端完成(安装过程会问你是否继续,可能要输入开机密码)。"
-                               + "装完点「重新检测」,之后才能一键补齐。"))
+                        Text(L("请先在终端安装 Homebrew。安装程序会要求确认，也可能需要输入 Mac 登录密码。"
+                               + "安装后选择「重新检测」，再继续配置运行环境。"))
                             .font(.system(size: 11)).foregroundStyle(Design.warning)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer()
@@ -12457,7 +12449,7 @@ struct SteamPage: View {
                         Label(L("按步骤安装"), systemImage: "list.number")
                     }
                     .controlSize(.large)
-                    .help(L("进分页向导:一页做一件事,带实时状态与可复制的命令"))
+                    .help(L("逐步查看安装进度和所需命令。"))
                     Button {
                         startAutoFill(steps: steps)
                     } label: {
@@ -12466,8 +12458,8 @@ struct SteamPage: View {
                     .controlSize(.large)
                     .disabled(plan.isEmpty || guideBusy || dockerBusy || execRunning != nil)
                     .help(plan.isEmpty
-                          ? L("补不了:Homebrew 还没有(先在上面用终端装),或五步都已完成")
-                          : L("把剩余步骤依次跑完:每步一页,带实时输出与成功/失败"))
+                          ? L("请确认 Homebrew 已安装，且仍有待完成的步骤。")
+                          : L("按顺序执行剩余步骤，并显示每一步的输出和结果。"))
                     Text(allDone
                          ? L("五步全部已完成,可以直接继续。")
                          : L("还剩 ") + "\(steps.filter { $0.state != .done }.count)" + L(" 步。"))
@@ -12683,7 +12675,7 @@ struct SteamPage: View {
     private func wizardOverallNote(_ steps: [ContainerGuideStep]) -> String {
         let done = steps.filter { $0.state == .done }.count
         if done == steps.count {
-            return L("五步全部完成:需要运行环境的游戏现在也能开服了")
+            return L("五个步骤均已完成，可启动依赖此环境的游戏服务器。")
         }
         if runtime.ready {
             return L("运行环境已经能用了;还差 ") + "\(steps.count - done)" + L(" 步")
@@ -12710,7 +12702,7 @@ struct SteamPage: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("运行环境(系统自带)"))
                             .font(.system(size: 14, weight: .semibold))
-                        Text(L("macOS 26 及以上自带的能力:不用输入密码、不影响系统设置"))
+                        Text(L("适用于 macOS 26 及以上版本，无需输入密码或更改系统设置。"))
                             .font(.system(size: 11.5)).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -12744,7 +12736,7 @@ struct SteamPage: View {
                 .help(st.techEvidence.isEmpty ? st.evidence : st.techEvidence)
                 if page == .mirrors {
                     HStack(alignment: .top, spacing: 6) {
-                        Text(L("不用你操作:应用会自动使用下载加速地址;想先验证一次,点右边按钮。"))
+                        Text(L("应用会自动使用下载加速地址。可使用右侧按钮验证连接。"))
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -12822,13 +12814,13 @@ struct SteamPage: View {
                 }
                 switch page {
                 case .start:
-                    Text(L("启动一次之后,以后每次开机都能直接用,不用再点。"))
+                    Text(L("首次启动后，运行环境将随系统启动。"))
                         .font(.system(size: 10.5)).foregroundStyle(.tertiary)
                 case .mirrors:
-                    Text(L("这一步不用你改任何文件,应用会自动配好。"))
+                    Text(L("下载加速将自动配置，无需修改文件。"))
                         .font(.system(size: 10.5)).foregroundStyle(.tertiary)
                 case .verify:
-                    Text(L("验证过一次就会记下来,下次打开这一页不用重跑。"))
+                    Text(L("验证结果将保留，下次打开此页时无需重复验证。"))
                         .font(.system(size: 10.5)).foregroundStyle(.tertiary)
                 default:
                     EmptyView()
@@ -12862,8 +12854,8 @@ struct SteamPage: View {
             execButton(.mirrors)
         case .verify:
             execButton(.verify, disabled: !runtime.ready)
-                .help(runtime.ready ? L("真的跑一次测试,确认能开服")
-                                    : L("运行环境还没起来,先做完第 4 页"))
+                .help(runtime.ready ? L("运行测试，验证开服环境。")
+                                    : L("运行环境尚未启动。请先完成第 4 页的启动步骤。"))
         }
     }
 
@@ -12912,7 +12904,7 @@ struct SteamPage: View {
                     _ = state.cancelEnvExecAction(action)
                 } label: { Label(L("取消"), systemImage: "xmark.circle") }
                     .controlSize(.small).tint(Design.danger)
-                    .help(L("停止这一步:子进程会被终止,日志保留到停止那一刻"))
+                    .help(L("停止当前步骤将终止正在执行的命令，已生成的日志将保留。"))
             }
         }
     }
@@ -12951,7 +12943,7 @@ struct SteamPage: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("一键补齐")).font(.title3).bold()
-                        Text(run.progressText + " · " + (run.current?.title ?? L("全部步骤已执行完")))
+                        Text(run.progressText + " · " + (run.current?.title ?? L("所有步骤已完成")))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -12993,7 +12985,7 @@ struct SteamPage: View {
                                 .frame(width: 22, height: 22)
                                 .background(Circle().fill(run.current == nil ? Design.running
                                                               : Color.secondary.opacity(0.55)))
-                            Text(run.current?.title ?? L("全部步骤已执行完"))
+                            Text(run.current?.title ?? L("所有步骤已完成"))
                                 .font(.system(size: 14, weight: .semibold))
                             Label(run.current.map { _ in run.stepState(at: run.cursor).label } ?? L("已执行"),
                                   systemImage: run.current.map { _ in run.stepState(at: run.cursor).symbol }
@@ -13066,7 +13058,7 @@ struct SteamPage: View {
                                 Button {
                                     // 重试:从失败那一步重新排队(已成功的不再重跑)
                                     state.retryEnvAutoFillStep()
-                                } label: { Label(L("重试这一步"), systemImage: "arrow.clockwise") }
+                                } label: { Label(L("重试当前步骤"), systemImage: "arrow.clockwise") }
                                     .controlSize(.small)
                             }
                             if !run.running && run.canResume {
@@ -13080,7 +13072,7 @@ struct SteamPage: View {
                                 Button {
                                     state.envAutoFill = nil
                                     recheckGuide(runVerify: false)
-                                } label: { Label(L("完成,进入资源卡片页"), systemImage: "checkmark.circle") }
+                                } label: { Label(L("完成并查看游戏列表"), systemImage: "checkmark.circle") }
                                     .controlSize(.small)
                             }
                         }
@@ -13256,7 +13248,7 @@ struct SteamPage: View {
                         Text(L("下载加速")).font(.system(size: 12, weight: .medium))
                         Text(mirrors.configured
                              ? L("已自动启用,无需配置")
-                             : L("还没配好 —— 游戏服务端文件可能下载很慢或失败"))
+                             : L("下载加速尚未配置，服务端文件下载可能较慢或失败。"))
                             .font(.system(size: 10))
                             .foregroundStyle(mirrors.configured ? .secondary : Design.warning)
                             .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
@@ -13269,14 +13261,14 @@ struct SteamPage: View {
                     Spacer()
                 }
                 .help(L("技术记录:") + mirrors.source + "\n"
-                      + L("本应用在安装时把加速器域名拼到镜像名前,你不用改任何文件。"))
+                      + L("安装时将自动使用下载加速地址，无需手动修改配置。"))
                 Divider()
                 // ---- 游戏目录:服务器能直接读写(原来说的是"数据根共享进容器") ----
                 HStack(spacing: 8) {
                     Text(mountCheck.ok ? "✅" : (runtime.ready ? "⚠️" : "—")).font(.system(size: 12))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(L("游戏目录")).font(.system(size: 12, weight: .medium))
-                        Text(mountCheck.ok ? L("服务器能直接读写你的游戏目录,不用额外设置")
+                        Text(mountCheck.ok ? L("服务器可直接读写游戏目录，无需额外设置。")
                                            : (mountCheck.detail.isEmpty ? L("检测中…") : mountCheck.detail))
                             .font(.system(size: 10))
                             .foregroundStyle(mountCheck.ok ? .secondary : Design.warning)
@@ -13412,7 +13404,7 @@ struct SteamPage: View {
                     }
                     .controlSize(.small)
                     .disabled(steamcmdPreparing || guideBusy || dockerBusy || execRunning != nil)
-                    .help(L("自动下载并装好,约 2.4MB;装完会自己更新到最新版"))
+                    .help(L("下载并安装 Steam 下载工具（约 2.4 MB）。安装完成后将自动更新。"))
                 }
                 if steamcmdPreparing {
                     Button {
@@ -13443,7 +13435,7 @@ struct SteamPage: View {
     /// 下载工具那一项的 tooltip:一句用户说明 + **技术记录**(路径/差在哪一条)。
     /// 技术细节一条不丢,只是不进版面(与「查看原因 → 技术记录」同一取向)。
     private func steamcmdReadinessHelp() -> String {
-        L("用于下载游戏服务端文件;没装好时点「一键准备」即可")
+        L("用于下载游戏服务端文件。尚未安装时，可选择「一键准备」。")
             + "\n" + L("技术记录:") + steamcmd.techDetail
     }
 
@@ -13471,7 +13463,7 @@ struct SteamPage: View {
                     Button { openSteamInstallSheet(nil, manual: true) } label: {
                         Label(L("按 AppID 安装"), systemImage: "number.square")
                     }.controlSize(.small)
-                    .help(L("列表里没有的款:填 AppID 与服务器名,一样能装;装完在「服务器」页启动"))
+                    .help(L("可以输入 AppID 和服务器名称来安装列表外的游戏。安装完成后，可在「服务器」页启动。"))
                 }
             }
             // 装饰块,显式关掉命中测试:.aspectRatio(.fill) 把自身布局尺寸报成铺满后尺寸(132pt 的框报 239pt),命中区溢出并压住上方控件。
@@ -13484,7 +13476,7 @@ struct SteamPage: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         Picker("", selection: $onlyMacPlatform) {
-                            Text(L("这台 Mac 能开的")).tag(true)
+                            Text(L("本机支持")).tag(true)
                             Text(L("全部平台")).tag(false)
                         }
                         .pickerStyle(.segmented).labelsHidden().frame(width: 220)
@@ -13497,7 +13489,7 @@ struct SteamPage: View {
                         Spacer()
                     }
                     if filteredGames.isEmpty {
-                        Text(L("没有匹配的游戏(换个关键词,或关掉筛选)"))
+                        Text(L("未找到匹配的游戏。请更换关键词或调整筛选条件。"))
                             .font(.system(size: 11)).foregroundStyle(.tertiary)
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
                     } else {
@@ -13691,7 +13683,7 @@ struct SteamPage: View {
         if info.compat == .untested {
             return g.nonSteam
                 ? L("需要手动搭建:这款不通过 Steam 下载,不能一键开服")
-                : L("还没测过这款游戏,暂时不能一键开服")
+                : L("此游戏的服务端尚未验证，暂不支持自动开服。")
         }
         return info.reason
     }
@@ -13707,13 +13699,13 @@ struct SteamPage: View {
                 .fixedSize(horizontal: false, vertical: true)
             if info.compat == .needsContainer {
                 Text(runtime.state == .unsupportedOS
-                     ? L("这台 Mac 上暂时开不了:需要 macOS 26 及以上。")
-                     : L("点上方按钮进向导,把还差的步骤补齐就能开服。"))
+                     ? L("此类服务器需要 macOS 26 或更高版本。")
+                     : L("请打开上方的设置向导，完成剩余步骤后再启动服务器。"))
                     .font(.system(size: 10)).foregroundStyle(Design.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if info.compat == .native && g.recipe == nil {
-                Text(L("这款还没有实际跑通过 —— 第一次启动可能需要你调一下参数。"))
+                Text(L("此服务端尚未通过启动验证，首次启动时可能需要调整参数。"))
                     .font(.system(size: 10)).foregroundStyle(Design.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -16087,7 +16079,7 @@ func shouldRecommendOwnAiNow() -> Bool {
 }
 
 func aiTermsDeclinedGuidance() -> String {
-    L("已选择不使用官方 AI 服务。填上你自己的接口地址与 Key 就能继续用 AI:更稳定,也不受共享额度限制。")
+    L("本次未启用官方 AI 服务。可在设置中填写自备服务的 API 地址和密钥，继续使用 AI。")
 }
 
 /// 官方 AI 凭据/通道的**代次**:登录成功、登出、后台补拉成功之后 +1。
@@ -16189,7 +16181,7 @@ struct AiTermsSheet: View {
             .padding(10)
             .background(RoundedRectangle(cornerRadius: 8).fill(Design.pageBackground))
             if shouldRecommendOwnAiNow() {
-                Text(L("不想用官方服务?填上你自己的接口地址与 Key 即可,更稳定、不受共享额度限制。"))
+                Text(L("也可在设置中配置自备 AI 服务。使用额度由服务商决定。"))
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -16208,28 +16200,32 @@ struct AiTermsSheet: View {
 
 
 private let kEnTable: [String: String] = [
+    "正在识别服务器文件…": "Identifying server files…",
+    "无法读取识别结果，请重新选择服务器文件夹。": "The detection result could not be read. Select the server folder again.",
+    "所选文件夹不存在，请重新选择。": "The selected folder does not exist. Select another folder.",
+    "已识别核心 %@ · 模组 %ld · 插件 %ld": "Detected core: %@ · Mods: %ld · Plugins: %ld",
     "没有兼容的服务端文件。": "No compatible server file is available.",
     "请选择 Minecraft 版本和服务端加载器。": "Select the Minecraft version and server loader.",
     "无法识别发布平台。": "Unknown publishing platform.",
     "无法连接发布平台。": "Could not reach the publishing platform.",
     "发布平台的文件信息无效。": "The publishing platform returned invalid file metadata.",
-    "发布平台未提供可识别的必需前置。": "The publishing platform did not identify a required dependency.",
-    "队列中的版本要求冲突。": "Conflicting version requirements in the queue.",
+    "无法识别发布平台列出的依赖项。": "The publishing platform listed a dependency that could not be identified.",
+    "队列中有相互冲突的版本要求。": "Some queued items have conflicting version requirements.",
     "该服务器正在安装模组或插件。": "Another installation is running for this server.",
-    "正在检查已安装文件和前置依赖…": "Checking installed files and required dependencies…",
-    "请先启用已停用的文件。": "Enable the disabled file first.",
-    "同名文件的内容不同。": "A file with this name has different contents.",
+    "正在检查已安装的文件和所需依赖…": "Checking installed files and required dependencies…",
+    "请先启用以下文件，再重新安装。": "Enable the following file, then retry the installation.",
+    "服务器上已有同名文件，但内容不同。": "A file with this name already exists on the server, but its contents differ.",
     "服务器上已有同一项目的其他文件。": "Another file for this project already exists on the server.",
-    "服务器文件已变化，请重新安装。": "Server files changed. Retry the installation.",
+    "安装期间服务器文件已更改，请重新开始安装。": "Server files changed during installation. Restart the installation.",
     "下载或校验失败。": "Download or verification failed.",
     "待安装": "Queued",
-    "安装队列": "Install queue",
+    "安装全部": "Install all",
     "已在队列": "In queue",
     "加入队列": "Add to queue",
     "移出队列": "Remove from queue",
     "保存到队列": "Save to queue",
-    "正在检查必需前置…": "Checking required dependencies…",
-    "安装时会自动补齐这台服务器缺少的必需前置。": "Installation includes required dependencies missing from this server.",
+    "正在检查所需依赖…": "Checking required dependencies…",
+    "安装时将自动补全服务器缺少的依赖项。": "The installer will add any required dependencies missing from this server.",
     "安装完成 · 新增 %d 个，已存在 %d 个": "Installation complete · %d added, %d already present",
     "这台服务器的核心不支持此类项目。": "This server software does not support this project type.",
     "请选择加载器": "Choose a loader",
@@ -16333,8 +16329,8 @@ private let kEnTable: [String: String] = [
     "还差 ": "short by ",
     "放行": "allowed",
     "需求估算:": "Estimated requirement: ",
-    "未能读到目标盘的可用空间(不影响部署,但没法替你把这一关)。":
-        "Could not read the target volume's free space (the deploy is not blocked, but this check cannot be made on your behalf).",
+    "无法读取目标磁盘的可用空间。可以继续安装，请先确认剩余空间充足。":
+        "Could not read the available space on the target volume. Before continuing, make sure the volume has enough space.",
     "目标盘可用空间足够:需要 ": "The target volume has enough free space: needs ",
     "目标盘达到预检阈值:需要 ": "The target volume meets the preflight threshold: needs ",
     "实际安装所需空间仍待确认。": "The actual space required for installation is still unverified.",
@@ -16402,11 +16398,11 @@ private let kEnTable: [String: String] = [
     "开服行为": "Server behaviour", "启动与停止": "Start & stop", "服务器目录": "Server folder",
     "自动接受 Minecraft EULA": "Accept Minecraft EULA automatically",
     "启动器启动时自动开启服务器": "Start servers when the launcher opens",
-    "启动后自动运行上次那台服务器": "Run the last server on launch",
+    "启动后自动运行上次使用的服务器": "Start the last-used server when CCGSL opens",
     "服务器崩溃后自动重启": "Restart the server after a crash",
     "取消": "Cancel",
     "保存": "Save",
-    "还没有服务器": "No servers yet",
+    "暂无服务器": "No servers yet",
     "启动服务器": "Start server",
     "停止服务器": "Stop server",
     "打开服务器目录": "Open server folder",
@@ -16416,7 +16412,7 @@ private let kEnTable: [String: String] = [
     "发送": "Send",
     "重新读取": "Reload",
     "复制服务器名": "Copy server name",
-    "知道了": "Got it",
+    "关闭": "Close",
     "游戏版本": "Game version",
     "来源": "Source",
     "内存": "Memory",
@@ -16449,11 +16445,11 @@ private let kEnTable: [String: String] = [
     "清理已结束": "Clear finished",
     "服务端安装": "Server installation",
     "图例": "Legend",
-    "点一下切换是否纳入统计": "Click to include/exclude",
+    "选择服务器以纳入或排除其数据。": "Select a server to include or exclude its data.",
     "全部纳入": "Include all",
     "镜像源": "Mirror",
     "核心分类": "Category",
-    "还没有下载记录": "No downloads yet",
+    "暂无下载记录": "No download history yet",
     "已弃用": "Deprecated",
     "选择版本下载": "Choose a version",
     "实验性": "Experimental",
@@ -16469,18 +16465,18 @@ private let kEnTable: [String: String] = [
     "恢复默认": "Restore default",
     "立即备份": "Back up now",
     "重启服务器": "Restart server",
-    "未运行": "Stopped",
+    "未运行": "Not running",
     "暂无在线玩家": "No players online",
     "查询在线玩家": "Query players",
     "备份存档": "Back up saves",
     "服务器内容管理(启用/停用/删除)+ Modrinth / CurseForge 搜索安装": "Manage server content (enable/disable/delete) + install from Modrinth / CurseForge",
     "一键下载安装 · 本机 JDK · 各服务器用哪一个": "One-click install · local JDKs · which server uses which",
     "每台服务器可以指定各自的 JDK(与 Windows 端同一份 serverconfig 字段)": "Each server can pin its own JDK (same serverconfig field as the Windows build)",
-    "OpenAI 兼容远程 API · 工具名与 Windows 端 MCP 工具一致 · 写操作需你确认": "OpenAI-compatible remote API · same tool names as the Windows MCP tools · write actions need your approval",
-    "下载队列与下载记录 · 同一时刻只跑一项,其余自动排队": "Download queue and history · one job at a time, the rest queue up",
+    "可查看服务器状态和日志。创建服务器、安装模组等操作需先确认。": "Check server status and logs. You’ll be asked to confirm actions such as creating a server or installing a mod.",
+    "下载任务按顺序执行，其余任务在队列中等待。": "Download tasks run in order. Remaining tasks wait in the queue.",
     "镜像源提供核心清单,下载走分段并行 + 完整性校验(与 Windows 端同一套核心逻辑)": "Mirrors provide the core list; downloads use parallel chunks with checksum verification (same core logic as Windows)",
     "定时启动/停止/备份/发指令,支持间隔、Cron 与日志匹配": "Scheduled start/stop/backup/commands with interval, cron and log-match triggers",
-    "读取服务端日志,用 core 的错误识别规则提取问题": "Reads server logs and extracts issues using the core's error rules",
+    "扫描服务器日志，列出已识别的问题。": "Scan the server log for known issues.",
     "启动 ": "Start",
     "下载 ": "Download",
     " · 内存 ": " · Memory ",
@@ -16502,7 +16498,7 @@ private let kEnTable: [String: String] = [
     "当前(已失效): ": "Current (invalid): ",
     "压缩包内有 ": "The archive contains ",
     "(超过 256 KB,仅载入前 256 KB)": " (over 256 KB, only the first 256 KB is loaded)",
-    "点右上角「+」新建,或从 Windows 版导入数据目录。": "Click + in the top right to create one, or import a data folder from the Windows build.",
+    "选择右上角的「+」创建服务器，或导入 Windows 版的数据目录。": "Select + in the upper-right corner to create a server, or import a data folder from the Windows version.",
     "自备 OpenAI 兼容服务": "Use your own OpenAI-compatible service",
     "自备服务（可选）": "Your own service (optional)",
     "下载源": "Download source",
@@ -16515,7 +16511,7 @@ private let kEnTable: [String: String] = [
     "芯创云": "CoreYun",
     "芯创云(CoreYun)": "CoreYun",
     "开发者模式": "Developer mode",
-    "已加入登录项,下次登录会自动打开。": "Added to login items; it will open automatically at next sign-in.",
+    "已添加到登录项，CCGSL 将在下次登录时自动打开。": "Added to Login Items. CCGSL will open automatically the next time you log in.",
     "已从登录项移除。": "Removed from login items.",
     "核心下载": "Core downloads",
     "整合包": "Modpacks",
@@ -16555,7 +16551,7 @@ private let kEnTable: [String: String] = [
     "未选择服务器": "No server selected",
     "更多操作": "More actions",
     "删除服务器…": "Delete server…",
-    "删除(含服务器目录)": "Delete (including the server folder)",
+    "删除服务器及其目录": "Delete server and its folder",
     "创建我的世界或 Steam 游戏服务器": "Create Minecraft or Steam game servers",
     "管理服务器": "Manage servers",
     "启动、停止与配置已创建的服务器": "Start, stop and configure the servers you have created",
@@ -16583,26 +16579,26 @@ private let kEnTable: [String: String] = [
     "核心文件": "Core file",
     "类型": "Type",
     "读不到配置": "Could not read the configuration",
-    "读不到原配置,未保存": "Could not read the original configuration; nothing was saved",
+    "无法读取现有配置。更改未保存。": "Could not read the existing configuration. Changes were not saved.",
     "序列化失败": "Serialization failed",
     "这台服务器没有服务器目录,不能改名(其余设置可以保存)": "This server has no server folder, so it cannot be renamed (other settings can still be saved)",
     "配置已保存(与 Windows 端同一份 AiDirect 配置项)": "Configuration saved (the same AiDirect keys as the Windows build)",
     "搜索": "Search",
     "核心名或说明": "Core name or description",
     "全部": "All",
-    "没有取到构建(先选游戏版本)": "No builds found (pick a game version first)",
-    "关闭": "Close",
+    "尚无可用的构建版本。请先选择游戏版本。": "No builds available yet. Select a game version first.",
+
     "创建服务器": "Create server",
-    "用这个核心新建一台服务器": "Create a server with this core",
+    "使用此核心创建服务器": "Create a server with this core",
     "在访达中显示": "Reveal in Finder",
     "继续": "Resume",
     "从队列移除": "Remove from queue",
-    "队列为空 · 在「下载中心」点下载会排到这里": "The queue is empty · downloads started in Downloads will line up here",
-    "还没有下载记录(下载完成后会自动登记,并记录文件 MD5)": "No downloads yet (finished downloads are logged here along with their MD5)",
+    "下载队列为空。在「下载中心」开始的下载将显示在此处。": "The download queue is empty. Downloads started in the Download Center will appear here.",
+    "暂无下载记录。下载完成后将显示文件及其 MD5 校验值。": "No download history yet. Completed downloads will appear with their MD5 checksums.",
     "监控": "Monitor",
-    "全部服务器的总占用(最近 10 分钟),不同服务器用不同颜色折线表示;": "Total usage across all servers (last 10 minutes); each server gets its own line colour;",
-    "把鼠标移到图上可看某时刻的数值": "Hover over the chart to see the value at a point in time",
-    "还没有服务器在运行 —— 启动任意服务器后这里会出现折线": "No server is running yet — start one and the chart will appear here",
+    "图表显示最近 10 分钟的资源占用，不同颜色代表不同服务器。": "The chart shows resource usage over the last 10 minutes. Each color represents a server. ",
+    "将指针移至图表可查看该时刻的数值。": "Move the pointer over the chart to see values at a specific time.",
+    "暂无运行中的服务器。启动服务器后将显示资源用量。": "No servers are running. Start a server to see its resource usage.",
     "未运行 · 无采样数据": "Stopped · no samples",
     "服务器资源监控(最近 10 分钟)": "Server resource usage (last 10 minutes)",
     "进程占用": "process usage",
@@ -16634,21 +16630,21 @@ private let kEnTable: [String: String] = [
     "已在访达中打开: ": "Opened in Finder: ",
     "目录不存在: ": "The folder does not exist: ",
     "无法在访达中打开: ": "Could not open in Finder: ",
-    "打不开:没有拿到对应的目录路径": "Cannot open: no folder path was available",
+    "无法打开文件夹：未找到目录路径。": "Cannot open the folder because its path is unavailable.",
     "重新读取服务器列表": "Reload the server list",
     "关闭提示": "Dismiss",
     "配置概览": "Config overview",
     "保存到 server.properties": "Save to server.properties",
     // 模组/插件列表：类型徽章只是展示文案；判定依据仍是文件所在目录（mods/ 或 plugins/），不是这些词。
     "保存配置": "Save settings",
-    "这台服务器还没有可配置的项": "This server has no configurable options yet",
+    "此服务器暂无可用配置项。": "No settings are available for this server.",
     "由运行环境直接启动,不用另外准备运行库":
         "Started directly by the runtime environment; no extra runtime libraries needed",
     "直接启动这个服务端程序,不用另外准备运行库":
         "Starts this server program directly; no extra runtime libraries needed",
     "这台服务器可用的内存上限": "Memory allowance this server may use",
-    "已保存(重启服务器后生效)": "Saved (takes effect after the server restarts)",
-    "还没有计划任务": "No scheduled tasks yet",
+    "已保存。重启服务器后生效。": "Saved. Restart the server to apply the changes.",
+    "暂无计划任务": "No scheduled tasks",
     "名称": "Name",
     "触发方式": "Trigger",
     "按间隔": "Interval",
@@ -16669,37 +16665,37 @@ private let kEnTable: [String: String] = [
     "计划任务已更新，请重试": "Scheduled tasks changed. Try again.",
     "重新扫描": "Rescan",
     "让 AI 分析": "Analyse with AI",
-    "点「重新扫描」开始": "Click Rescan to start",
-    "没有识别到已知错误模式(日志:logs/latest.log)": "No known error patterns found (log: logs/latest.log)",
+    "选择「重新扫描」以检查日志。": "Select Rescan to check the log.",
+    "未在 logs/latest.log 中发现已知错误。": "No known errors were found in logs/latest.log.",
     "AI 协助排查": "AI troubleshooting",
-    "把上面的日志与识别结果交给远程 AI(你自己的 API)分析。AI 接入在 M4 完成 —— 走远程 API,不做本地推理。": "Sends the log and the findings above to a remote AI (your own API) for analysis. AI runs through the remote API — no local inference.",
+    "如需进一步分析，可复制相关日志，在「AI 开服」中提交给所选 AI 服务。提交前请移除敏感信息。": "For further analysis, copy the relevant log entries into the AI page and submit them to your selected service. Remove sensitive information before submitting.",
     "● 已修改": "● Modified",
     "仅显示前 256 KB": "Only the first 256 KB is shown",
     "重新载入": "Reload",
-    "超过预览上限:完整文件仍在磁盘上,保存会覆盖整份内容,请谨慎": "Past the preview limit: the full file is still on disk and saving overwrites all of it — be careful",
+    "预览仅显示文件的一部分。保存将覆盖整个文件，请先核对内容。": "Only part of the file is shown. Saving will overwrite the entire file. Review the contents before saving.",
     "编辑器": "Editor",
     "强制关闭服务器": "Force-kill server",
-    "不等优雅退出,直接结束服务器进程组(可能丢最后一点未保存的数据)": "Kills the server process group immediately instead of waiting for a clean exit (may lose the last unsaved data)",
-    "输入指令,回车发送 (↑↓ 浏览历史)": "Type a command, press Return to send (↑↓ for history)",
+    "立即结束服务器进程，未保存的数据可能丢失。": "End the server processes immediately. Unsaved data may be lost.",
+    "输入指令，按回车键发送（↑↓ 查看历史记录）": "Enter a command and press Return to send. Use ↑ and ↓ to browse history.",
     "自动": "Auto",
     "模组(mods)": "Mods",
     "插件(plugins)": "Plugins",
     "传统": "Legacy",
     "快捷指令": "Quick commands",
-    "点了直接发送到服务器": "Click to send straight to the server",
+    "选择指令后将立即发送至服务器。": "Selecting a command sends it to the server immediately.",
     "其他": "Other",
     "保存存档": "Save world",
     "关闭服务器": "Stop server",
     "列出玩家": "List players",
     "重新加载": "Reload",
-    "指令传输方式:自动按服务端类型选择;RCON 走游戏专属端口;传统走终端输入": "How commands are sent: chosen automatically from the server type; RCON uses the game port, Legacy types into the console",
+    "默认根据服务端类型选择发送方式。RCON 使用游戏配置的端口，终端模式使用标准输入。": "Commands are sent using the method for the server type. RCON uses the configured game port. Terminal mode uses standard input.",
     "等待服务器输出…": "Waiting for server output…",
     "服务器未运行": "The server is not running",
     "服务器未运行,暂无数据": "The server is not running — no data",
     "正在采集…": "Collecting…",
     "采样中": "Sampling",
     "导入服务端文件夹": "Import server folder",
-    "已经有服务端?导入后由 CCGSL 代为管理,不复制文件": "Already have server files? Import them and CCGSL will manage them in place without copying.",
+    "将现有服务端目录添加到 CCGSL，保留原文件位置。": "Add an existing server folder to CCGSL. Files stay in their original location.",
     "压缩包根目录里找到多个 jar,选一个作为服务端核心": "Several jars were found in the archive root — pick one as the server core",
     "启动脚本": "Startup script",
     "文件夹": "Folder",
@@ -16717,9 +16713,9 @@ private let kEnTable: [String: String] = [
     "可以先导入，启动前需在此服务器的 eula.txt 中确认协议。":
         "You can import now and accept the agreement in this server's eula.txt before starting it.",
     "例如: 我的生存服": "e.g. My Survival Server",
-    "还没有下载过核心,请先到「下载中心」下载。": "No cores have been downloaded yet — grab one from Downloads first.",
+    "尚未下载核心。请先前往「下载中心」下载。": "No server cores downloaded yet. Download one from Downloads first.",
     "正在识别压缩包…": "Identifying the archive…",
-    "识别为 Forge/NeoForge 预装包(创建时解包即可,不需要跑安装器)": "Detected a Forge/NeoForge bundle (it is unpacked on creation — no installer run needed)",
+    "已识别为 Forge/NeoForge 预装包。创建时将自动解压，无需运行安装器。": "Forge/NeoForge preinstalled bundle detected. It will be extracted during server creation. No installer is needed.",
     "压缩包识别失败": "Could not identify the archive",
     "请填写服务器名称": "Enter a server name",
     "正在创建服务器…": "Creating the server…",
@@ -16731,23 +16727,23 @@ private let kEnTable: [String: String] = [
     "请选择启动脚本(.sh / .command)": "Choose a startup script (.sh / .command)",
     "启动脚本不存在:": "Startup script not found: ",
     "请选择启动脚本文件(.sh / .command),不要选文件夹:": "Choose a startup script file (.sh / .command), not a folder: ",
-    "这个服务器目录里没有可显示的文件": "No files to show in this server folder",
-    "压缩包里没有根目录 jar": "There is no jar in the archive root",
+    "服务器目录中暂无可预览的文件。": "No files in the server folder are available for preview.",
+    "压缩包根目录中未找到 JAR 文件": "No JAR file was found at the root of the archive.",
     "正在创建…": "Creating…",
     "创建": "Create",
     "不预选": "None",
     "未检测到 Java": "No Java detected",
     "自动选择": "Choose automatically",
     "下载并安装 JDK": "Download and install a JDK",
-    "点卡片即下载安装:解包到 CCGSL/Java/ 并登记到本机 JDK 列表,不动系统目录": "Click a card to download and install: it is unpacked into CCGSL/Java/ and registered as a local JDK — system folders are untouched",
+    "选择版本即可下载安装。JDK 将保存在 CCGSL/Java/，并添加到本机 JDK 列表。系统目录保持不变。": "Select a version to download and install it. The JDK is stored in CCGSL/Java/ and added to the local JDK list. System directories are left unchanged.",
     "Oracle JDK 官网": "Oracle JDK website",
-    "Oracle 官方 JDK 下载页(需要 Oracle 账号;一般用 Temurin 就够了)": "Official Oracle JDK download page (an Oracle account is required; Temurin is usually enough)",
+    "Oracle 官方 JDK 下载页（需要 Oracle 账号）。也可选择 Temurin。": "Official Oracle JDK downloads (requires an Oracle account). Temurin is also available.",
     "打开网页": "Open website",
     "手动指定 JDK 路径(家目录或 bin/java)": "Enter a JDK path manually (home folder or bin/java)",
     "探测并登记": "Detect and register",
     "本机 JDK": "Local JDKs",
     "重新探测": "Detect again",
-    "没有探测到 JDK · 可用下面的下载安装,或手动指定路径": "No JDK detected · download one below, or set a path manually",
+    "未检测到 JDK。可在下方下载安装，或手动指定现有 JDK 的路径。": "No JDK detected. Install one below or specify the path to an existing JDK.",
     "路径已复制": "Path copied",
     "复制路径": "Copy path",
     "服务器的 Java": "Java for this server",
@@ -16759,8 +16755,8 @@ private let kEnTable: [String: String] = [
     "steamcmd 已就绪": "steamcmd is ready",
     "纳入环境检测": "included in the environment check",
     "一键准备": "One-click prepare",
-    "未就绪时可一键准备(官方 Valve 源,约 2.4MB)":
-        "when not ready, one-click prepare from the official Valve source (about 2.4MB)",
+    "可使用「一键准备」从 Valve 官方下载，约 2.4 MB。":
+        "Use “One-click prepare” to download the tool from Valve (about 2.4 MB).",
     "steamcmd 已就绪:": "steamcmd is ready: ",
     "steamcmd 准备失败:": "steamcmd preparation failed: ",
     "(数据根未就绪)": "(data root unavailable)",
@@ -16789,18 +16785,18 @@ private let kEnTable: [String: String] = [
     "✓ 已登记为容器型服务器(server_type = 容器型,核心按它走容器启动路径)。":
         "✓ Registered as a container-type server (server_type = container; the core uses the container start path).",
     "容器占用(Apple 原生 container)": "Container usage (Apple-native container)",
-    "(container stats:容器用量 / 上限)": "(container stats: container usage / limit)",
+    "（已用内存 / 内存上限）": " (memory used / limit)",
     " —— Apple 原生 container 的 UDP/TCP 由系统直接映射到宿主,没有转发器这一层":
         " — Apple-native container maps UDP/TCP straight onto the host; there is no port forwarder",
-    "容器没有在运行 —— 点工具栏的「启动」会把容器拉起来(container run --rm -i -t)。":
-        "The container is not running — the toolbar's Start button brings it up (container run --rm -i -t).",
-    "芯创云没有返回 JDK 列表(可点「打开网页」手动下载)": "CoreYun returned no JDK list (use Open website to download manually)",
-    "芯创云的 JDK 8 没有 Apple Silicon 版:切到 Intel (x64) 再点一次": "CoreYun has no Apple Silicon build of JDK 8 — switch to Intel (x64) and click again",
+    "容器已停止。选择工具栏中的「启动」可启动服务器。":
+        "The container is stopped. Select Start in the toolbar to start the server.",
+    "无法获取芯创云 JDK 列表。可选择「打开网页」手动下载。": "Could not load the JDK list from CoreYun. Select “Open website” to download a JDK manually.",
+    "芯创云未提供 Apple Silicon 版 JDK 8。请切换至 Intel（x64）后重新下载。": "CoreYun does not offer JDK 8 for Apple Silicon. Switch to Intel (x64) and retry the download.",
     "芯创云该架构目录为空,可点「打开网页」手动下载": "CoreYun has no files for this architecture — use Open website to download manually",
     "查询失败(接口异常)": "Query failed (API error)",
     "Steam 游戏": "Steam games",
     // 字典字面量重复键会在首次查表时直接崩：「服务器目录」等已有词条不再重复。
-    "本机不支持": "Unsupported here",
+    "本机不支持": "Unsupported on this Mac",
     "有 macOS 服务端 depot ": "Has a macOS server depot ",
     ",可直接下载并运行;该 depot 若是 x86-64 则由 Rosetta 2 转译执行": ", downloadable and runnable as-is; if that depot is x86-64 it runs through Rosetta 2",
     "服务端只有 Linux 版(depot ": "The server ships as Linux only (depot ",
@@ -16815,7 +16811,7 @@ private let kEnTable: [String: String] = [
     "匿名登录": "anonymous login",
     "需要账号": "account required",
     "端口 ": "ports ",
-    "为什么开不了": "Why it cannot run",
+    "无法启动的原因": "Why the server cannot start",
     "实测记录:": "Measured evidence: ",
     "数据来源:": "Source: ",
     "部署 macOS 服务端": "Deploy macOS server",
@@ -16861,13 +16857,13 @@ private let kEnTable: [String: String] = [
     "在 MC 百科搜索": "Search MCMod Wiki",
     "Modrinth(免 Key)": "Modrinth (no key needed)",
     "过滤掉纯客户端模组(只保留服务端可用/可选)": "Filter out client-only mods (server-side and optional ones are kept)",
-    "国内直连 Modrinth 常失败:开启后搜索与下载走 mod.mcimirror.top 镜像(直连失败时也会自动回退)": "Direct Modrinth access often fails in mainland China: search and downloads go through the mod.mcimirror.top mirror (it also falls back automatically)",
+    "开启后，搜索和下载将使用 mod.mcimirror.top 镜像。关闭时优先直连 Modrinth，连接失败后自动尝试镜像。": "When enabled, searches and downloads use the mod.mcimirror.top mirror. When disabled, CCGSL tries Modrinth directly first and falls back to the mirror if the connection fails.",
     "国内网络直连 Modrinth 常失败:打开后搜索与下载都走 mod.mcimirror.top 镜像": "Direct Modrinth access often fails in mainland China: search and downloads both go through the mod.mcimirror.top mirror",
     "直连 Modrinth 失败,已自动改用 MCIM 镜像重试…": "Direct Modrinth access failed — retrying through the MCIM mirror…",
     "搜索失败(网络或接口异常),MCIM 镜像也没返回结果": "Search failed (network or API error) and the MCIM mirror returned nothing either",
     "CurseForge 返回无法解析": "The CurseForge response could not be parsed",
     "CurseForge 返回里没有 data": "The CurseForge response has no data",
-    "还没有取到核心清单,点「刷新」": "The core list has not loaded yet — click Refresh",
+    "尚未获取核心列表，请选择「刷新」。": "The core list is not available yet. Select “Refresh”.",
     "没能从镜像取到核心清单(网络不通,或镜像接口换了结构)":
         "Could not get the core list from the mirror (no network, or the mirror API changed shape)",
     "镜像只返回了基岩版核心,没有可下载的 Java 核心":
@@ -16875,22 +16871,22 @@ private let kEnTable: [String: String] = [
     "没有匹配的核心": "No matching cores",
     "获取中…": "Fetching…",
     "刷新清单": "Refresh list",
-    "还没有结果": "No results yet",
+    "暂无搜索结果": "No search results yet",
     "全部版本": "All versions",
     "版本:": "Version: ",
     "版本:未识别(全部)": "Version: not detected (all)",
     "按服务器版本 ": "No match for the server's version ",
     " 没有匹配结果": "",
     "改用全部版本搜索": "Search all versions",
-    "默认只列与这台服务器游戏版本相符的资源;认不出或想找别的版本时选「全部版本」":
-        "By default only add-ons matching this server's game version are listed; pick \"All versions\" if the version is not detected or you want another one.",
+    "默认显示与当前服务器版本匹配的资源。若版本未识别或需查找其他版本，请选择「全部版本」。":
+        "By default, only add-ons matching the server's game version are shown. Select “All versions” to browse other versions or if the server version could not be identified.",
     "查询中…": "Querying…",
     "搜索中…": "Searching…",
     "无 MD5 记录": "No MD5 recorded",
     "安装": "Install",
     "开始安装": "Start installation",
-    "描述你的开服需求,AI 帮你定制核心与插件…": "Describe what you want to run and the AI will pick the cores and plugins…",
-    "可以这样问:": "Try asking:",
+    "描述服务器用途、所需核心或插件…": "Describe the server you want to create, including any core or plugins…",
+    "示例问题": "Example questions",
     "· 我现在有哪些服务器?哪台在跑?\n· 帮我看看 tests 的日志有没有报错\n· 给 tests 装一个 JEI\n· 用 Paper 1.20.1 建一台叫 demo 的服务器(4G 内存)": "· Which servers do I have, and which one is running?\n· Check the tests log for errors\n· Install JEI on tests\n· Create a server called demo on Paper 1.20.1 (4G RAM)",
     "清空本机保存的聊天记录": "Clear the locally saved chat history",
     "执行中…": "Running…",
@@ -16899,50 +16895,50 @@ private let kEnTable: [String: String] = [
     "已允许": "Allowed",
     "已拒绝": "Denied",
     "处理中": "Working",
-    "说点什么…(例如:帮我看看 tests 的日志)": "Say something… (e.g. check the tests log)",
-    "先填 API Key": "Enter an API key first",
+    "输入问题，例如：查看服务器日志": "Ask a question, such as “Show me the server logs”",
+    "请先填写 API 密钥。": "Enter your API key first.",
     "正在测试连接…": "Testing the connection…",
     "先在下面填 API 地址、模型与 Key": "Fill in the API URL, model and key below first",
     "思考中…": "Thinking…",
     "请求序列化失败": "Request serialization failed",
     "响应里没有 choices": "The response contains no choices",
-    "AI 接口地址的格式不对。": "The AI endpoint address is malformed.",
-    "域名解析失败:找不到这个 AI 接口地址对应的服务器。":
-        "DNS lookup failed: no server was found for this AI endpoint address.",
-    "连接被拒绝:AI 接口没有响应这个端口(地址或端口填错了)。":
-        "Connection refused: the AI endpoint did not answer on this port (wrong address or port).",
-    "连接超时:AI 接口一直没有回应。": "Connection timed out: the AI endpoint never answered.",
-    "安全连接失败:AI 接口的安全证书有问题。":
-        "Secure connection failed: the AI endpoint's certificate is not valid.",
-    "没能连上 AI 接口。": "Could not reach the AI endpoint.",
-    "接口拒绝了这次请求(对方返回 400)。请到「设置 → AI」核对模型名与 API 地址。":
-        "The endpoint rejected this request (server returned 400). Check the model name and API address in Settings → AI.",
-    "接口认不出这个 API Key(对方返回 ":
-        "The endpoint does not recognize this API key (server returned ",
-    ")。请到「设置 → AI」重新填写 Key,或改回官方 AI 服务。":
-        "). Re-enter the key in Settings → AI, or switch back to the official AI service.",
-    "AI 接口地址不存在(对方返回 ": "The AI endpoint address does not exist (server returned ",
-    ")。请到「设置 → AI」核对 API 地址(OpenAI 兼容服务通常要到 /v1)。":
-        "). Check the API address in Settings → AI (OpenAI-compatible services usually need /v1).",
-    "AI 接口超时了(对方返回 ": "The AI endpoint timed out (server returned ",
-    "),稍后重试。": "). Try again later.",
-    "请求太频繁或额度用完了(对方返回 429),稍后再试或检查账户余额。":
-        "Too many requests, or the quota is used up (server returned 429). Try later or check your balance.",
-    "AI 接口那边出错了(对方返回 ": "The AI endpoint had an error (server returned ",
-    "),过一会儿再试。": "). Try again in a moment.",
-    "AI 接口返回了异常状态(对方返回 ": "The AI endpoint returned an unexpected status (server returned ",
-    "AI 接口返回的内容不是接口响应(需要 JSON)。请到「设置 → AI」核对 API 地址是否指向 OpenAI 兼容接口。":
-        "What the AI endpoint returned is not an API response (JSON expected). In Settings → AI, check that the API address points to an OpenAI-compatible endpoint.",
-    "AI 接口返回了错误,但没给出说明。": "The AI endpoint returned an error without any explanation.",
-    "AI 接口的响应里没有 choices,不像是 OpenAI 兼容接口。请到「设置 → AI」核对 API 地址。":
-        "The AI response has no choices — this does not look like an OpenAI-compatible endpoint. Check the API address in Settings → AI.",
+    "AI 服务地址格式无效。": "The AI service address is invalid.",
+    "无法解析 AI 服务的域名。请检查服务地址和网络连接。":
+        "Couldn’t resolve the AI service’s domain name. Check the address and your network connection.",
+    "无法连接 AI 服务。请核对地址和端口。":
+        "Couldn’t connect to the AI service. Check its address and port.",
+    "AI 服务未及时响应。请稍后重试。": "The AI service timed out. Try again later.",
+    "无法与 AI 服务建立安全连接。请检查 TLS 配置和证书。":
+        "Couldn’t establish a secure connection to the AI service. Check its TLS configuration and certificate.",
+    "无法连接 AI 服务。": "Couldn’t connect to the AI service.",
+    "AI 服务拒绝了请求（代码 400）。请在设置中核对模型名称和 API 地址。":
+        "The AI service rejected the request (code 400). Check the model name and API address in Settings.",
+    "AI 服务未授权此请求（代码 ":
+        "The AI service denied access (code ",
+    "）。请在设置中核对 API 密钥和访问权限，或改用官方 AI 服务。":
+        "). Check the API key and its permissions in Settings, or switch to the official AI service.",
+    "未找到 AI 接口（代码 ": "AI endpoint not found (code ",
+    "）。请在设置中核对服务商提供的 API 地址，包括是否需要 /v1。":
+        "). Check your provider’s API address in Settings, including whether it requires /v1.",
+    "AI 请求超时（代码 ": "The AI request timed out (code ",
+    "）。请稍后重试。": "). Try again later.",
+    "AI 服务已限制请求（代码 429）。请稍后重试或核对服务商的账户额度。":
+        "The AI service limited the request (code 429). Try again later or check your quota with the provider.",
+    "AI 服务暂时无法完成请求（代码 ": "The AI service couldn’t complete the request (code ",
+
+    "AI 服务返回了意外状态 (代码 ": "The AI service returned an unexpected status (code ",
+    "AI 服务返回的数据格式无效。请在设置中核对 API 地址，确认服务兼容 OpenAI 接口。":
+        "The AI service returned an invalid response. Check the API address in Settings and make sure the service supports the OpenAI API.",
+    "AI 服务返回错误，未提供详细原因。": "The AI service returned an error without further details.",
+    "AI 服务未返回预期的回答格式。请在设置中核对 OpenAI 兼容接口的地址。":
+        "The AI service returned an unexpected response format. Check the OpenAI-compatible API address in Settings.",
     "模型这次只给出了思考过程,没有给出回答。请再发一次,或换一个模型。":
         "The model only produced its reasoning this time and no answer. Send it again, or switch to another model.",
-    "对方返回了空响应(可能被限额,或模型正在加载),请稍后重试。":
-        "The endpoint returned an empty response (possibly rate-limited, or the model is still loading). Try again later.",
+    "AI 服务返回空响应，请稍后重试。":
+        "The AI service returned an empty response. Try again later.",
     "连接失败:": "Connection failed: ",
-    "连接正常 ✓ 模型 ": "Connection OK ✓ model ",
-    " 可用(工具调用已一并验证)": " is usable (tool calling verified as well)",
+    "已连接。模型 ": "Connected. Model ",
+    " 可用，工具调用验证通过。": " is available and passed the tool-calling test.",
     "下载中": "Downloading",
     "安装中": "Installing",
     "完成": "Done",
@@ -16959,7 +16955,7 @@ private let kEnTable: [String: String] = [
     "(在「任务中心」看进度)": " (track progress in Tasks)",
     "芯创云:": "CoreYun: ",
     " 个版本": " versions",
-    "(点卡片一键下载安装)": " (click a card to download and install)",
+    "（选择版本即可下载安装）": " (select a version to download and install)",
     " 的 Java 已更新": "'s Java was updated",
     ":本机没有可用 JDK": ": no usable JDK on this Mac",
     "探测失败: ": "Detection failed: ",
@@ -16974,7 +16970,7 @@ private let kEnTable: [String: String] = [
     "(该加载器需要较新的 Java)": " (this loader needs a newer Java)",
     "已登记 ": "Registered ",
     "会删除服务器记录、serverconfig 配置与 Servers/": "Deletes the server record, the serverconfig and everything under Servers/",
-    " 下的全部文件(存档也在里面)。运行中的服务器请先停止。": " (saves included). Stop the server first if it is running.",
+    " 下的所有文件，包括存档。删除前请先停止服务器。": ", including saved worlds. Stop the server before deleting it.",
     "提示": "Notice",
     "返回": "Back",
     "简体中文": "Simplified Chinese",
@@ -17000,7 +16996,7 @@ private let kEnTable: [String: String] = [
     "(该版本要求 Java ": " (this version requires Java ",
     "「": "“",
     "」意外退出,正在自动重启(第 ": "” exited unexpectedly — restarting it (attempt ",
-    "」不会走保存流程,直接结束进程组。": "” skips the save flow and terminates its process group immediately. ",
+    "」将立即结束服务器进程，跳过存档。": "” immediately ends the server processes without saving.",
     "如果服务端正在写存档,可能丢失最后一次保存之后的数据。": "If the server is writing its world save, you may lose data newer than the last save.",
     "下载中 %.0f%%(%.0f/%.0f MB)": "Downloading %.0f%% (%.0f/%.0f MB)",
     "已下载 %.1f MB": "Downloaded %.1f MB",
@@ -17042,20 +17038,20 @@ private let kEnTable: [String: String] = [
     "1.17 – 1.20.4 的服务端(最常用)": "Servers on 1.17 – 1.20.4 (most common)",
     "1.20.5 及更新的服务端": "Servers on 1.20.5 and newer",
     "更新的服务端 / 尝鲜": "Newest servers / early adopters",
-    "Apple Silicon 没有 Temurin 8:切到 Intel (x64) 可下载(103 MB)": "There is no Apple Silicon build of Temurin 8: switch to Intel (x64) to download it (103 MB)",
-    "芯创云的 JDK 8 没有 Apple Silicon 版:切到 Intel (x64) 可下载": "CoreYun has no Apple Silicon build of JDK 8: switch to Intel (x64) to download it",
-    "微软源不提供 Java 8:可改用 Temurin / 芯创云,或切到 Intel (x64)": "Microsoft does not offer Java 8: use Temurin or CoreYun, or switch to Intel (x64)",
-    "点卡片从芯创云下载 JDK ": "Click the card to download JDK ",
-    "点卡片下载 Temurin ": "Click the card to download Temurin ",
-    "点卡片下载 Microsoft JDK ": "Click the card to download Microsoft JDK ",
+    "Apple Silicon 版 Temurin 8 不可用。可切换至 Intel（x64）下载，大小约 103 MB。": "Temurin 8 is unavailable for Apple Silicon. Switch to Intel (x64) to download it (about 103 MB).",
+    "芯创云未提供 Apple Silicon 版 JDK 8。可切换至 Intel（x64）下载。": "CoreYun does not offer JDK 8 for Apple Silicon. Switch to Intel (x64) to download it.",
+    "Microsoft 不提供 Java 8。请选择 Temurin 或芯创云，并切换至 Intel（x64）。": "Microsoft does not offer Java 8. Select Temurin or CoreYun and switch to Intel (x64).",
+    "从芯创云下载 JDK ": "Download from CoreYun: JDK ",
+    "下载 Temurin ": "Download Temurin ",
+    "下载 Microsoft JDK ": "Download Microsoft JDK ",
     "正在加载芯创云版本列表…": "Loading the CoreYun version list…",
     "正在查询下载地址…": "Looking up the download URL…",
     "芯创云没取到下载地址(可点「打开网页」手动下载)": "CoreYun returned no download URL (use Open website to download manually)",
     "\n[判定] 可执行文件类型:\n": "\n[Verdict] executable types:\n",
     "CurseForge 拒绝请求:HTTP ": "CurseForge rejected the request: HTTP ",
-    "CurseForge 没有该版本/装载器的文件": "CurseForge has no files for that version/loader",
-    "CurseForge 的文件都没有可用的下载地址(Key 可能无权下载)": "None of the CurseForge files has a usable download URL (the key may lack download permission)",
-    "没有配置 CurseForge API Key": "No CurseForge API key is configured",
+    "CurseForge 未提供与所选游戏版本及加载器匹配的文件": "CurseForge has no files for the selected game version and loader.",
+    "CurseForge 未提供可用的下载地址。请检查 API 密钥的下载权限。": "CurseForge did not provide a download URL. Check that the API key has permission to download files.",
+    "尚未配置 CurseForge API 密钥": "No CurseForge API key is configured",
     "排队中": "Queued",
     "已完成": "Finished",
     "已取消": "Cancelled",
@@ -17086,8 +17082,8 @@ private let kEnTable: [String: String] = [
     "请先填写服务器名并选择核心与版本": "Enter a server name and pick a core and version first",
     "请先填服务器名": "Enter a server name first",
     "核心初始化失败": "Core initialization failed",
-    "还没有采样数据": "No samples yet",
-    "点下方图例可决定某台是否纳入统计。": " Use the legend below to include or exclude a server.",
+    "暂无采样数据": "No samples yet",
+    "选择下方图例可调整参与统计的服务器。": "Select a server in the legend to include or exclude it.",
     "原版": "Vanilla",
     "游戏模式": "Game mode",
     "难度": "Difficulty",
@@ -17109,29 +17105,29 @@ private let kEnTable: [String: String] = [
     "雷雨": "Thunder",
     "保存并关闭": "Save and stop",
     "新建我的世界服务器": "New Minecraft server",
-    "新手模式、老手模式或整合包开服,多种方式任你选择": "Beginner, advanced or modpack — pick whichever suits you",
+    "可下载核心、手动配置服务器，或导入整合包。": "Download a server core, configure a server manually or import a modpack.",
     "自定义命令服务器": "Custom command server",
-    "用自己的启动脚本管理任意服务端": "Manage any server with your own launch script",
-    "新手模式": "Beginner mode",
-    "下载核心后自动进入简易开服,核心与 Java 自动填好": "Downloads a core and goes straight to simple setup, with the core and Java filled in",
-    "老手模式": "Advanced mode",
-    "进阶配置:JVM 参数、编码、内存单位随心调": "Advanced options: JVM arguments, encoding and memory units",
+    "使用已有启动脚本管理服务端": "Manage a server with an existing startup script",
+    "简易配置": "Guided setup",
+    "下载核心后进入简易开服，自动填写核心路径和 Java。": "After the core downloads, open simple setup with the core path and Java selection filled in automatically.",
+    "高级配置": "Advanced setup",
+    "配置 JVM 参数、字符编码和内存单位": "Configure JVM arguments, character encoding and memory units.",
     "整合包开服": "Modpack server",
-    "服务端压缩包导入,或客户端整合包智能转服务端": "Import a server archive, or convert a client modpack into a server",
+    "导入服务端压缩包，或将客户端整合包转换为服务端。": "Import a server archive or convert a client modpack into a server.",
     "基岩版开服": "Bedrock server",
     // 快捷指令卡：按钮文案可本地化，MC 指令永远是英文、不入词表。
     "基岩版服务器": "Bedrock server",
     "官方 BDS 一键下载,放进 amd64 容器里跑;创建后就是一台普通服务器": "Downloads the official BDS in one click and runs it in an amd64 container; the result is a normal server",
     "命令行等价入口:": "Equivalent CLI entry: ",
     "服务端压缩包开服": "Server archive",
-    "导入现成的服务端压缩包,解压后直接开服": "Import an existing server archive and unpack it straight into a running server",
+    "导入并解压现有服务端压缩包。": "Import and extract an existing server archive.",
     "客户端整合包智能开服": "Smart modpack conversion",
-    "客户端整合包自动过滤模组,智能转为可直接开服的服务端": "Filters client mods automatically and converts the pack into a ready-to-run server",
+    "自动过滤仅适用于客户端的模组，并生成服务端文件。": "Filter out client-only mods and generate the server files.",
     "选择要创建的服务器类型": "Choose the type of server to create",
     "选择我的世界服务器的创建方式": "Choose how to create your Minecraft server",
     "选择整合包开服方式": "Choose how to run the modpack",
     "简易开服:核心与 Java 已自动填好,填个名字即可创建": "Simple setup: the core and Java are filled in — just pick a name",
-    "用你自己的启动脚本(.sh / .command)管理服务端": "Manage the server with your own launch script (.sh / .command)",
+    "使用已有的 .sh 或 .command 启动脚本管理服务端": "Manage the server with an existing .sh or .command startup script",
     "导入已存在的服务端文件夹:不复制文件,CCGSL 只记录目录并代为管理": "Import an existing server folder: files are not copied — CCGSL just records the path and manages it",
     "基岩版服务端": "Bedrock server",
     "最大玩家数": "Max players",
@@ -17166,39 +17162,39 @@ private let kEnTable: [String: String] = [
 // 检查更新这一路的新文案(失败原因拆开报,见 updateFailureText / updateHttpFailureText)。
 // 顺手清掉两条已无人引用的旧词条(「还没有配置更新清单地址…」「取不到更新清单(网络不通或格式不对)」),
 // 以及「从仓库抓发行版」那一路的两条旧词条 —— 默认不再要求用户填地址,那两句的语义已经反过来。
-    "访问得太频繁,对方暂时不接受请求,请过几分钟再试。":
-        "Too many requests right now — the other side is not accepting them. Try again in a few minutes.",
-    "没找到项目的发行版,请稍后再试。":
-        "The project's releases page could not be found. Try again later.",
-    "对方返回的内容不是发行版列表。":
-        "What came back is not a release list.",
+    "更新服务暂时限制请求，请几分钟后重试。":
+        "The update service is limiting requests. Try again in a few minutes.",
+    "未找到此项目的发行版。请稍后重试。":
+        "No release was found for this project. Try again later.",
+    "更新服务返回的发行版列表格式无效。":
+        "The update service returned an invalid release list.",
     "项目还没有发布任何版本。": "The project has not published any release yet.",
     "发行版列表里没有版本号。": "The release list has no version numbers.",
     "没能读到项目的发行版,请稍后再试。":
         "Could not read the project's releases. Try again later.",
     "发行说明": "Release notes",
-    "这次发行没有写说明。": "This release has no notes.",
+    "此版本未提供发行说明。": "No release notes are available for this version.",
     "检查更新失败:没能发起这次请求。": "Update check failed: the request could not be started.",
-    "更新地址的格式不对。": "The update address is not a valid link.",
-    "域名解析失败:找不到这个网址对应的服务器。":
-        "Domain lookup failed: no server was found for this address.",
-    "连接被拒绝:对方没有响应这个端口。":
-        "Connection refused: nothing is answering on that port.",
-    "连接超时:对方一直没有回应。": "Connection timed out: the other side never responded.",
-    "安全连接失败:对方的安全证书有问题。":
-        "Secure connection failed: the other side's certificate is not trusted.",
-    "连接中断:数据没传完就断了。":
-        "The connection dropped before the data finished transferring.",
-    "网络请求失败,没能取到更新清单。":
-        "The network request failed, so the update list could not be fetched.",
-    "更新地址不存在(对方返回 ": "That update address does not exist (the server returned ",
-    "对方不允许访问这个地址(需要登录或没有权限)":
-        "The server does not allow access to this address (sign-in or permission required)",
-    "对方拒绝了这次请求(对方返回 ": "The server rejected this request (it returned ",
-    "对方服务器出错了(对方返回 ": "The server had an error (it returned ",
-    "对方返回了异常状态(对方返回 ": "The server returned an unexpected status (it returned ",
-    "对方返回的内容不是更新清单(要带 version 的 JSON)。":
-        "What came back is not an update list (it must be a JSON object with a version field).",
+    "更新地址格式无效。": "The update address is invalid.",
+    "无法解析更新服务器的域名。请检查网络连接或更新地址。":
+        "Couldn’t resolve the update server’s domain name. Check your connection or the update address.",
+    "无法连接下载服务器。":
+        "Couldn’t connect to the download server.",
+    "更新服务器未及时响应，请稍后重试。": "The update server timed out. Try again later.",
+    "无法与更新服务器建立安全连接。请检查 TLS 配置和证书。":
+        "Couldn’t establish a secure connection to the update server. Check the TLS configuration and certificate.",
+    "连接中断，文件未接收完整。":
+        "The connection was lost before the file was fully received.",
+    "网络请求失败，无法获取更新清单。":
+        "The network request failed. The update manifest could not be retrieved.",
+    "未找到更新地址 (代码 ": "Update address not found (code ",
+    "无权访问更新地址。请检查是否需要登录。":
+        "Access to the update address was denied. Check whether sign-in is required.",
+    "更新服务拒绝了请求 (代码 ": "The update service rejected the request (code ",
+    "更新服务器出错 (代码 ": "The update server returned an error (code ",
+    "更新服务返回了意外状态 (代码 ": "The update service returned an unexpected status (code ",
+    "更新服务返回了无效的更新清单。":
+        "The update service returned an invalid manifest.",
     "检查中…": "Checking…",
     "发现新版本": "New version available",
     "打开下载地址": "Open download page",
@@ -17212,14 +17208,14 @@ private let kEnTable: [String: String] = [
     "(当前 ": " (current ",
     "已是最新版本(": "You are up to date (",
     "步已完成": "steps done",
-    "安装 Homebrew(若没有)": "Install Homebrew (if missing)",
+    "安装 Homebrew（已安装可跳过）": "Install Homebrew (skip if already installed)",
     "没找到 brew(/opt/homebrew/bin/brew 与 /usr/local/bin/brew 都不存在)": "brew not found (neither /opt/homebrew/bin/brew nor /usr/local/bin/brew exists)",
     "来源:": "Source: ",
     "未配置 ": "Not configured: ",
-    "还没有跑过这条验证(点「立即验证」)": "This check has not run yet (click Verify now)",
+    "尚无验证结果。请选择「立即验证」。": "No verification result yet. Select “Verify now”.",
     "验证时间 ": "checked at ",
     "未完成": "not done",
-    "待前一步": "waiting on an earlier step",
+    "等待上一步完成": "Waiting for the previous step",
     "复制": "Copy",
     "立即验证": "Verify now",
     "判据:": "Evidence: ",
@@ -17250,7 +17246,7 @@ private let kEnTable: [String: String] = [
     "用终端安装 Homebrew": "Install Homebrew in Terminal",
     "先用终端装 Homebrew": "Install Homebrew in Terminal first",
     "一键执行": "Run now",
-    "先装 Homebrew(第 2 页),再回来执行这一步。": "Install Homebrew first (page 2), then come back to this step.",
+    "请先在第 2 页安装 Homebrew，然后返回此处继续。": "Install Homebrew on page 2, then return here to continue.",
     "没有 Homebrew:请先用终端安装(第 2 页),再回来执行这一步。": "Homebrew is missing: install it in Terminal first (page 2), then run this step.",
     "安装失败(退出码 ": "Install failed (exit code ",
     "):点「重新检测」看当前状态。": "): click Re-check to see the current state.",
@@ -17279,16 +17275,16 @@ private let kEnTable: [String: String] = [
     "还剩 ": "Remaining: ",
     " 步。": " step(s).",
     "退出": "Exit",
-    "全部步骤已执行完": "All steps have run",
+    "所有步骤已完成": "All steps complete",
     "返回环境检测页": "Back to the environment check",
-    "重试这一步": "Retry this step",
-    "完成,进入资源卡片页": "Done — go to the resource cards",
+    "重试当前步骤": "Retry this step",
+    "完成并查看游戏列表": "Finish and view games",
     "正在执行:": "Running: ",
     "等待输出…": "Waiting for output…",
     "停在第 ": "Stopped at step ",
     " 步:这一步没成功,后面的步骤没有执行。": ": this step did not succeed, so the remaining steps were not run.",
-    "补不了:Homebrew 还没有 —— 先在上面用终端装好(应用不替用户 sudo),再点本按钮。": "Nothing to complete: Homebrew is missing — install it in Terminal first (the app never runs sudo for you), then press this button.",
-    "没有需要补齐的步骤:五步都已完成。": "Nothing left to complete: all five steps are already done.",
+    "请先按上方说明在终端安装 Homebrew，再继续配置运行环境。": "Follow the instructions above to install Homebrew in Terminal, then resume setup.",
+    "运行环境的五个配置步骤均已完成。": "All five setup steps are complete.",
     "验收演示:命令未真的执行(这是验收开关 --autofill-demo 的效果,不是真实失败)。": "Acceptance demo: the command was not really run (this is the --autofill-demo acceptance switch, not a real failure).",
     "(最新)": " (latest)",
     "拉取中…": "Fetching…",
@@ -17300,7 +17296,7 @@ private let kEnTable: [String: String] = [
     "搜索游戏 / AppID": "Search games / AppID",
     "只看能开服的": "Launchable only",
     "只看已实测": "Measured only",
-    "没有匹配的游戏(换个关键词,或关掉筛选)": "No game matches (change the keyword or turn the filters off)",
+    "未找到匹配的游戏。请更换关键词或调整筛选条件。": "No matching games. Try another search term or adjust the filters.",
     "运行日志": "Run log",
     "游戏与兼容性": "Games and compatibility",
     "容器环境": "Container runtime",
@@ -17347,7 +17343,7 @@ private let kEnTable: [String: String] = [
         "启动服务": "Start service",
         "没有 container CLI(装法:": "No container CLI (install with: ",
         "服务状态:": "Service: ",
-        "没在跑": "not running",
+
         "查状态:": "Check: ",
         " · 起服务:": " · Start it: ",
         "加速器域名:": "Mirror host: ",
@@ -17401,9 +17397,9 @@ private let kEnTable: [String: String] = [
         "Registry accelerator: no global setting on the Apple side — the app prefixes image names at deploy time",
     " —— 正版验证(online-mode)与白名单已按本机可达性关闭:本机解析不了官方验证服务时开着它,BDS 会自己停服;要开请在配置页打开「正版验证」":
         " — online-mode and the allow-list are off because the official auth service is unreachable from this Mac: with it on, BDS stops itself; turn 正版验证 on in the config page if you want it",
-    "开服前先装好运行环境和下载工具;进入本页即自动检测。":
-        "Get the runtime and the download tool ready before hosting; this page checks automatically.",
-    "下载工具还没准备好": "download tool not ready",
+    "开服前请安装运行环境和下载工具。打开此页时将自动检测安装状态。":
+        "Install the runtime and download tool before starting a server. Their status is checked when this page opens.",
+    "下载工具尚未就绪": "Download tool not ready",
     "正在安装…可在「任务中心」查看进度与日志":
         "Installing… progress and logs are in the Task Center",
     "一键创建基岩版服务器": "Create the Bedrock server",
@@ -17421,22 +17417,22 @@ private let kEnTable: [String: String] = [
         + "(停止后端口会释放)。":
         "Once installed, Console shows the server output and takes commands; the toolbar start/stop controls it (the port is released on stop).",
     "可选版本 ": "Available versions ",
-    "可选版本来自下载源里真实存在的版本清单,不是程序写死的":
-        "Versions come from the real list at the download source, not hard-coded",
+    "可选版本由当前下载源提供。":
+        "Available versions are provided by the selected download source.",
     "官方只提供这一种基岩版服务端。装好后它就和普通服务器一样:在「服务器」页启动、停止、看控制台。":
         "This is the only Bedrock server the official source provides. Once installed it behaves like any other server: start, stop and watch it from the Servers page.",
     // 词表不允许重复键:重复键会在运行时 trap,已有键(值相同)不要重复写。
     "按 AppID 安装": "Install by AppID",
     "手动安装": "Manual install",
-    "列表里没有的款:填 AppID 与服务器名就能装;装完在「服务器」页启动。":
-        "Not in the list? Enter its AppID and a server name; start it from the Servers page.",
-    "列表里没有的款:填 AppID 与服务器名,一样能装;装完在「服务器」页启动":
-        "Not in the list? An AppID plus a server name still works; start it from the Servers page",
+    "若列表中未列出所需游戏，请输入 AppID 和服务器名称。安装完成后，可在「服务器」页启动。":
+        "If a game is not listed, enter its AppID and a server name. After installation, start it from Servers.",
+    "可以输入 AppID 和服务器名称来安装列表外的游戏。安装完成后，可在「服务器」页启动。":
+        "To install an unlisted game, enter its AppID and a server name. After installation, start it from Servers.",
     "请填游戏 AppID(纯数字,例如 380870)": "Enter the game AppID (digits only, e.g. 380870)",
-    "还没登记成服务器的游戏服务端": "Downloaded game servers not yet registered",
-    "这些是已经下载好的游戏服务端,登记后就能在服务器窗口启动、停止、看控制台。":
-        "These game servers are already downloaded; register one to start, stop and watch its console in the server window.",
-    "已删除已下载的服务端文件:": "Deleted downloaded server files: ",
+    "尚未添加的游戏服务端": "Downloaded game servers not yet added",
+    "将已下载的服务端添加到服务器列表，即可启动、停止或查看控制台。":
+        "Add downloaded server software to the server list to start it, stop it, or view its console.",
+    "已删除服务端安装文件：": "Deleted server files: ",
     " + 实测名单(本机容器实测记录)":
         " + measured list (local test records)",
     " —— 再点「安装并开服」开始":
@@ -17449,8 +17445,8 @@ private let kEnTable: [String: String] = [
         " games; ",
     "(不可修改)":
         "(read-only)",
-    "(还没有可用的数据目录)":
-        "(no usable data folder yet)",
+    "（数据目录不可用）":
+        "(Data directory unavailable)",
     "),本机暂时开不了":
         "), cannot run on this Mac yet",
     ")。":
@@ -17461,36 +17457,36 @@ private let kEnTable: [String: String] = [
         "Mac server",
     "Steam 下载工具":
         "Steam download tool",
-    "Steam 下载工具用于下载游戏服务端文件;没装好时可以点「一键准备」自动装好":
-        "The Steam download tool fetches game server files; if it is missing, click Prepare to install it automatically",
+    "Steam 下载工具用于获取游戏服务端文件。选择「一键准备」即可安装。":
+        "The Steam download tool retrieves game server files. Select “One-click prepare” to install it.",
     "Windows 版服务端":
         "Windows server",
-    "macOS 26 及以上自带的能力:不用输入密码、不影响系统设置":
-        "Built into macOS 26 and later: no password, no system settings touched",
+    "适用于 macOS 26 及以上版本，无需输入密码或更改系统设置。":
+        "Available on macOS 26 or later. No password or changes to system settings are required.",
     "。":
         ".",
-    "一条命令启动,不需要输入密码":
-        "One command starts it; no password needed",
-    "一条命令装好,装完会自动检测":
-        "One command installs it; the check runs automatically afterwards",
-    "下载不动最常见:回第 5 页(下载加速)先跑一次「一键拉取镜像」。":
-        "If downloads stall, go back to page 5 (Download speed-up) and fetch the image once.",
-    "下载不动最常见:确认网络能访问加速器域名,或到设置里核对加速器地址。":
-        "If downloads stall, check that the accelerator address is reachable, or verify it in Settings.",
+    "执行命令即可启动，无需输入密码。":
+        "Run the command to start the service. No password is required.",
+    "执行安装命令后，将自动检测安装结果。":
+        "Run the installation command. The result will be checked automatically.",
+    "若下载无进展，请返回第 5 页「下载加速」，选择「一键拉取镜像」。":
+        "If the download stalls, return to “Download speed-up” on page 5 and select “Pull the image”.",
+    "若下载无进展，请确认网络可访问加速器，或在设置中核对加速器地址。":
+        "If the download stalls, check that the accelerator is reachable or verify its address in Settings.",
     "下载加速":
         "Download speed-up",
     "下载工具已就绪":
         "Download tool ready",
     "下面五页按顺序做完即可:装 Homebrew → 装运行环境 → 启动服务 → 下载加速 → 验证。":
         "Work through these five pages: Homebrew → runtime → start service → download speed-up → verify.",
-    "下面五页按顺序做完就能开服,已经做好的会自动跳过":
-        "Finish these five pages and you can start servers; finished steps are skipped",
-    "不会开始下载 —— 请换一款,或把它放到 Linux 服务器上开。":
-        "Nothing will be downloaded — pick another game, or run it on a Linux server.",
-    "为什么要先装运行环境":
-        "Why the runtime comes first",
-    "五步全部完成:需要运行环境的游戏现在也能开服了":
-        "All five steps done: games that need the runtime can start now too",
+    "请按顺序完成以下五个步骤。已完成的步骤会自动跳过。":
+        "Complete the following five steps in order. Completed steps are skipped automatically.",
+    "下载未开始。请选择其他游戏，或在 Linux 服务器上部署。":
+        "Download did not start. Choose a different game or deploy this server on Linux.",
+    "运行环境要求":
+        "Server runtime requirements",
+    "五个步骤均已完成，可启动依赖此环境的游戏服务器。":
+        "All five steps are complete. You can start game servers that require this runtime.",
     "会打开「终端」执行系统自带的安装命令(需要输入开机密码);装完点「重新检测」":
         "Opens Terminal to run the built-in installer (it asks for your password); click Check again when done",
     "例如：我的服务器":
@@ -17503,28 +17499,28 @@ private let kEnTable: [String: String] = [
         "Basis: this AppID's content depot carries no platform tag, but the AppID's oslist includes linux",
     "先装运行环境":
         "Install the runtime first",
-    "全部步骤已执行完:运行环境已就绪。":
-        "All steps finished: the runtime is ready.",
+    "配置完成，运行环境已就绪。":
+        "Setup is complete. The runtime is ready.",
     "前置:Apple 原生容器(macOS 26+)装好并运行;服务起来之后这一档的可运行结论会变成「可以开服」":
         "Prerequisite: Apple container (macOS 26+) installed and running; once the service is up this reads \"Can start\"",
-    "只删除已下载的服务端文件,不影响其它服务器":
-        "Removes only the downloaded server files; other servers are untouched",
+    "仅删除此服务端的已下载文件。其他服务器将保留。":
+        "Delete only this server download. Other servers are kept.",
     "只读日志,可滚动、可复制":
         "Read-only log — scroll and copy",
     "可以开服":
         "Can start",
-    "可以开服,但速度较慢":
-        "Can start, but slower",
-    "可以开服,但速度较慢:需要在运行环境里跑":
-        "Can start, but slower: it runs inside the runtime",
+    "可以开服，性能可能较低":
+        "Can run with reduced performance",
+    "可以开服。此游戏需要通过运行环境启动，性能可能较低。":
+        "This server can run in the runtime, with potentially reduced performance.",
     "可以开服:本机实测过,能正常启动。默认按离线(局域网)模式跑,不用填令牌;要联公用官方服务,再在配置里填自己的 Klei 集群令牌(cluster_token.txt)——没填时服务端不会启动、端口也不通":
         "Can start: verified on this Mac. It runs in offline (LAN) mode by default, so no token is needed; to play over the internet, add your own Klei cluster token (cluster_token.txt) in the settings — without it the server will not start and ports stay closed",
     "可以开服:这款游戏的服务端能直接在这台 Mac 上运行":
         "Can start: this game's server runs natively on this Mac",
-    "可配置项(不改就用默认值)":
-        "Options (leave them as they are to use the defaults)",
-    "启动一次之后,以后每次开机都能直接用,不用再点。":
-        "Start it once and it stays available after every reboot.",
+    "安装选项（可保留默认值）":
+        "Installation options (defaults can be kept)",
+    "首次启动后，运行环境将随系统启动。":
+        "After it is started for the first time, the runtime starts when the system boots.",
     "启动运行环境":
         "Start the runtime",
     "回到 Steam 页:运行环境已经可用":
@@ -17533,8 +17529,8 @@ private let kEnTable: [String: String] = [
         "Install in Terminal",
     "复现方式:":
         "Reproduce: ",
-    "安装会在后台进行,进度与日志在「任务中心」里看":
-        "Installation runs in the background; watch progress and logs in Task Center",
+    "安装将在后台进行。可在「任务中心」查看进度和日志。":
+        "Installation continues in the background. View its progress and logs in Task Center.",
     "安装并开服(较慢)":
         "Install & start (slower)",
     "安装运行环境":
@@ -17545,26 +17541,26 @@ private let kEnTable: [String: String] = [
         "Show the version, download speed-up, game folder, ports and the download tool",
     "已在终端打开安装脚本(需要输入开机密码)。装完点「重新检测」。":
         "The installer is open in Terminal (it asks for your password). Click Check again when it finishes.",
-    "已就绪 —— 需要它的游戏可以开服":
-        "Ready — games that need it can start",
-    "已有就跳过;它会用来安装下一步的运行环境":
-        "Skip if you already have it; it installs the runtime in the next step",
-    "已有就跳过这一步;它会用来安装下一步的运行环境。":
-        "Skip this step if you already have it; it installs the runtime in the next step.",
+    "已就绪，可启动依赖此环境的游戏服务器。":
+        " is ready. Game servers that require it can now start.",
+    "下一步将使用 Homebrew 安装运行环境。已安装时可跳过此步。":
+        "The next step uses Homebrew to install the runtime. Skip this step if Homebrew is already installed.",
+    "下一步将使用 Homebrew 安装运行环境。若已安装，可跳过此步。":
+        "Homebrew will install the runtime in the next step. Skip this step if it is already installed.",
     "已自动启用,无需配置":
         "Enabled automatically — nothing to configure",
-    "开服前先装好运行环境;进入本页即自动检测。":
-        "Set up the runtime before starting servers; this page checks automatically.",
+    "开服前请安装运行环境。打开此页时将自动检测安装状态。":
+        "Install the runtime before starting a server. Its status is checked automatically when this page opens.",
     "开服环境:已就绪":
         "Runtime: ready",
-    "开服环境:还没装好":
-        "Runtime: not set up yet",
+    "开服环境尚未就绪":
+        "Server runtime not ready",
     "开服环境就绪":
         "Runtime ready",
-    "开服需要的端口会自动开放到本机,不用手动设置":
-        "The ports servers need are opened on this Mac automatically — nothing to set up",
-    "弹窗可随时关闭,安装不受影响":
-        "You can close this window anytime; the install keeps running",
+    "服务器所需端口会自动映射到本机。":
+        "The required server ports are mapped to this Mac automatically.",
+    "可以关闭此窗口，安装将继续。":
+        "You can close this window. Installation will continue.",
     "技术记录(供排查)":
         "Technical record (for troubleshooting)",
     "技术记录:":
@@ -17573,30 +17569,27 @@ private let kEnTable: [String: String] = [
         "Technical record: the system maps ports to this Mac directly (verified connectable); no extra forwarding settings",
     "技术记录:配置项键名 ":
         "Technical record: option key ",
-    "挑一款游戏,点「安装并开服」就会自动下载并启动":
-        "Pick a game and click Install & start — it downloads and launches for you",
-    "文件装了但还不能运行 —— 点「一键准备」重装一次":
-        "The files are there but it cannot run yet — click Prepare to reinstall",
+    "选择游戏后，点击「安装并开服」即可下载并启动服务端。":
+        "Select a game and choose “Install & start” to download and launch its server.",
+    "下载工具无法运行。请选择「一键准备」重新安装。":
+        "The download tool cannot run. Select Prepare to reinstall it.",
     "无需登录":
         "no sign-in needed",
     "服务器名必填;端口会被自动检查":
         "A server name is required; ports are checked automatically",
-    "服务器能直接读写你的游戏目录,不用额外设置":
-        "Servers read and write your game folder directly — nothing to set up",
-    "本应用在安装时把加速器域名拼到镜像名前,你不用改任何文件。":
-        "The app prefixes download addresses automatically — you never edit a file.",
+    "服务器可直接读写游戏目录，无需额外设置。":
+        "Servers can read and write the game folder directly. No additional setup is needed.",
     "本机实测记录(实测 ":
         "Local test record (",
-    "本机开不了":
-        "Cannot run here",
-    "本机开不了(实测)":
-        "Cannot run here (tested)",
+
+    "本机不支持（已验证）":
+        "Unsupported on this Mac (verified)",
     "本机开不了:商店里的这款是游戏本体,不是专用服务端;联机要装第三方模组,而那个模组的服务端只有 Windows 版":
         "Cannot run here: the store version is the game itself, not a dedicated server; playing online needs a third-party mod whose server is Windows-only",
-    "本机开不了:还缺一个兼容组件,装好就能开":
-        "Cannot run here: a compatibility component is missing — install it and this game will start",
-    "本机开不了:这款游戏只提供 Windows 版服务端":
-        "Cannot run here: this game ships a Windows server only",
+    "缺少运行所需的兼容组件，请先安装。":
+        "Install the required compatibility component before starting the server.",
+    "该游戏仅提供 Windows 版服务端。":
+        "This game only provides a Windows server.",
     "款":
         " games",
     "正在准备下载工具…":
@@ -17619,8 +17612,8 @@ private let kEnTable: [String: String] = [
         "Re-checking the runtime",
     "正在验证能不能开服(首次要下载测试包)":
         "Verifying that servers can start (the first run downloads a test package)",
-    "步骤都执行完了,但运行环境还是连不上 —— 看每一步的输出定位。":
-        "Every step ran, but the runtime is still unreachable — read each step's output.",
+    "配置步骤已完成，但无法连接运行环境。请查看各步骤的日志。":
+        "Setup finished, but the runtime is unreachable. Check the log for each step.",
     "没有可用后端":
         "no usable backend",
     "没有可用的运行环境":
@@ -17633,34 +17626,34 @@ private let kEnTable: [String: String] = [
         "Game data folder ",
     "游戏服务端下载日志":
         "Game server download log",
-    "游戏服务端文件比较大,这里先把下载加速配好":
-        "Server files are large, so set the download speed-up up here",
+    "配置下载加速，以便获取较大的游戏服务端文件。":
+        "Configure download acceleration for large game server files.",
     "游戏目录":
         "Game folder",
-    "游戏目录:服务器能直接读写(不用额外设置)":
-        "Game folder: servers read and write it directly (nothing to set up)",
-    "点「一键执行」启动一次就行;之后每次开机自动可用,不需要输入密码。":
-        "Click Run once; it stays available after every reboot, with no password.",
-    "点上方按钮进向导,把还差的步骤补齐就能开服。":
-        "Use the button above to finish the remaining steps and start servers.",
-    "点卡片上的按钮就能装;开不了的会写清原因":
-        "Click a card's button to install; anything that cannot run says why",
+    "服务器可直接读写游戏目录。":
+        "The server has read and write access to the game directory.",
+    "选择「一键执行」启动运行环境。之后会随系统启动，无需输入密码。":
+        "Select “Run now” to start the runtime. It will then start when the system boots. No password is required.",
+    "请打开上方的设置向导，完成剩余步骤后再启动服务器。":
+        "Open the setup wizard above and complete the remaining steps before starting the server.",
+    "选择游戏即可查看安装选项及兼容性说明。":
+        "Select a game to view its installation options and compatibility details.",
     "环境已就绪":
         "Environment ready",
-    "用于下载游戏服务端文件;没装好时点「一键准备」即可":
-        "Downloads game server files; if it is missing, click Prepare",
-    "登记后可在服务器窗口启动、停止、看控制台":
-        "Once registered you can start, stop and watch the console in the server window",
+    "用于下载游戏服务端文件。尚未安装时，可选择「一键准备」。":
+        "Used to download game server files. If the tool is missing, select “One-click prepare”.",
+    "添加后可在服务器窗口启动、停止或查看控制台":
+        "Add the server to access its start, stop, and console controls",
     "直接安装":
         "direct install",
     "看上面的输出:常见原因是服务已经起了,或首次启动要联网下载但网络不通 —— 点「重新检测」核对。":
         "Check the output above: usually the service is already running, or the first start needs a download and the network is down — click Check again.",
-    "看上面的输出:常见原因是网络拉不到安装包,或下载加速还没配好。":
-        "Check the output above: usually the network cannot reach the package, or the download speed-up is not set up.",
-    "真的跑一次测试,确认能开服":
-        "Actually run a test to confirm servers can start",
-    "真跑一次测试,确认这台 Mac 能开服":
-        "Run a real test to confirm this Mac can start servers",
+    "请查看上方的输出，并检查网络连接和下载加速设置。":
+        "Review the output above and check the network connection and download acceleration settings.",
+    "运行测试，验证开服环境。":
+        "Run a test to verify the server runtime.",
+    "运行测试，验证此 Mac 的开服环境。":
+        "Run a test to verify the server runtime on this Mac.",
     "端口 19132(已占用,换个端口或先停掉占用的程序)":
         "Port 19132 (in use — pick another port or stop the program using it)",
     "端口(UDP/TCP)":
@@ -17673,16 +17666,16 @@ private let kEnTable: [String: String] = [
         "No network — showing the last list",
     "能否开服":
         "Can start?",
-    "自动下载并装好,约 2.4MB;装完会自己更新到最新版":
-        "Downloads and installs automatically (about 2.4MB); it then updates itself",
-    "装了一半,点「一键准备」重试":
-        "Half installed — click Prepare to retry",
+    "下载并安装 Steam 下载工具（约 2.4 MB）。安装完成后将自动更新。":
+        "Download and install the Steam download tool (about 2.4 MB). It updates automatically after installation.",
+    "安装未完成，请选择「一键准备」重试。":
+        "Installation is incomplete. Select Prepare to try again.",
     "装运行环境":
         "Runtime",
     "设置下载加速":
         "Download speed-up",
-    "设置下载加速(由应用自动完成,你不用改任何文件)":
-        "Download speed-up (the app does it for you — you never edit a file)",
+    "配置下载加速":
+        "Configure download acceleration",
     "路径:":
         "Path: ",
     "运行环境":
@@ -17695,42 +17688,42 @@ private let kEnTable: [String: String] = [
         "Runtime details",
     "运行环境还不能用(还差 ":
         "The runtime is not usable yet (still missing ",
-    "运行环境还没启动 —— 现在开不了需要它的游戏,先点下面的按钮启动":
-        "The runtime is not started — games that need it cannot start; use the button below",
+    "运行环境尚未启动。请先启动运行环境，再启动依赖它的游戏服务器。":
+        "The runtime is not running. Start it before launching game servers that require it.",
     "还差第 ⑥ 步的验证(点「立即验证」)":
         "Step ⑥ verification is still missing (click Verify now)",
-    "还没下载过 —— 点「一键准备」自动装好":
-        "Not downloaded yet — click Prepare to install it",
-    "还没测过":
-        "Not tested yet",
-    "还没测过这款游戏,暂时不能一键开服":
-        "This game has not been tested yet, so one-click start is not available",
-    "还没装,点「一键准备」":
-        "Not installed — click Prepare",
+    "尚未下载。选择「一键准备」即可安装。":
+        "Not downloaded yet. Select “One-click prepare” to install.",
+    "尚未验证":
+        "Not yet verified",
+    "此游戏的服务端尚未验证，暂不支持自动开服。":
+        "This game server has not been verified. Automatic setup is currently unavailable.",
+    "尚未安装，请选择「一键准备」。":
+        "Not installed. Select “One-click prepare”.",
     "还没装运行环境":
         "The runtime is not installed yet",
-    "还没装运行环境 —— 只有一部分游戏需要它,装好之后即可开服":
-        "The runtime is not installed — only some games need it; install it to start those",
-    "还没配好 —— 游戏服务端文件可能下载很慢或失败":
-        "Not set up — server files may download very slowly or fail",
+    "尚未安装运行环境。若所选游戏需要此环境，请先安装。":
+        "The runtime is not installed. Install it if the selected game requires it.",
+    "下载加速尚未配置，服务端文件下载可能较慢或失败。":
+        "Download acceleration is not configured. Server file downloads may be slow or fail.",
     "还需要装一个系统兼容组件,才能下载游戏服务端。":
         "One more system component is needed to download game servers.",
-    "还需要装一个系统兼容组件,才能下载游戏服务端。点右边按钮在终端安装(需要输入开机密码)。":
-        "One more system component is needed to download game servers. Use the button on the right to install it in Terminal (it asks for your password).",
-    "这一步不用你改任何文件,应用会自动配好。":
-        "Nothing to edit here — the app configures it.",
-    "这台 Mac 上暂时开不了:需要 macOS 26 及以上。":
-        "Cannot run on this Mac yet: macOS 26 or later is required.",
-    "这台 Mac 上暂时开不了这类服务器;本页只如实说明。":
-        "These servers cannot run on this Mac yet; this page only explains why.",
+    "下载游戏服务端前，请先安装所需的兼容组件。选择安装按钮后，请在终端输入 Mac 登录密码。":
+        "Install the required compatibility component before downloading a game server. Select Install, then enter your Mac login password in Terminal.",
+    "下载加速将自动配置，无需修改文件。":
+        "Download acceleration is configured automatically. No file changes are needed.",
+    "此类服务器需要 macOS 26 或更高版本。":
+        "This type of server requires macOS 26 or later.",
+    "当前 Mac 暂不支持此类服务器。":
+        "This Mac does not currently support this type of server.",
     "这台 Mac 能开 ":
         "This Mac can run ",
-    "这台 Mac 能开的":
-        "Runnable here",
-    "这款游戏没有可配置项,直接安装即可。":
-        "This game has no options — just install it.",
-    "这款还没有实际跑通过 —— 第一次启动可能需要你调一下参数。":
-        "This game has not actually been run yet — you may need to tweak parameters on the first start.",
+    "本机支持":
+        "Supported on this Mac",
+    "此游戏无需额外配置，可直接安装。":
+        "No additional configuration is required for this game. You can proceed with installation.",
+    "此服务端尚未通过启动验证，首次启动时可能需要调整参数。":
+        "Startup has not been verified for this server. You may need to adjust its settings on the first launch.",
     "这类服务器需要 macOS 26 及以上(本机为 ":
         "These servers need macOS 26 or later (this Mac is ",
     "进入页面即自动检测运行环境…":
@@ -17741,10 +17734,10 @@ private let kEnTable: [String: String] = [
         "Open the guide again: one thing per page, with live status and copyable commands",
     "重试":
         "Retry",
-    "需要先装运行环境":
-        "Install the runtime first",
-    "需要先装运行环境:装好后这一款就能开服":
-        "The runtime is needed first: install it and this game can start",
+    "需要先安装运行环境":
+        "Runtime installation required",
+    "需要先安装运行环境，安装后即可启动此游戏的服务器。":
+        "Install the runtime before starting this game server.",
     "需要手动搭建":
         "Manual setup",
     "需要手动搭建:这款不通过 Steam 下载,不能一键开服":
@@ -17755,24 +17748,24 @@ private let kEnTable: [String: String] = [
         "Games that need the runtime",
     "非 Steam 游戏":
         "Not a Steam game",
-    "首次初始化没跑完 —— 点「一键准备」重试一次":
-        "First-time setup did not finish — click Prepare to retry",
-    "首次初始化没跑完,点「一键准备」重试":
-        "First-time setup did not finish — click Prepare to retry",
-    "验证能不能开服":
-        "Verify servers can start",
-    "验证过一次就会记下来,下次打开这一页不用重跑。":
-        "Once verified it is remembered, so this page will not re-run it.",
+    "首次初始化未完成。请选择「一键准备」重试。":
+        "Initial setup is incomplete. Select “One-click prepare” to retry.",
+    "首次初始化未完成，请选择「一键准备」重试。":
+        "Initial setup is incomplete. Select “One-click prepare” to retry.",
+    "验证开服环境":
+        "Verify the server runtime",
+    "验证结果将保留，下次打开此页时无需重复验证。":
+        "The verification result is saved. You do not need to repeat the check when you reopen this page.",
 
     /// note 里有些值是逻辑用的(如 JDK 条目的 "Java 21" 是队列匹配键),不能就地改,只在渲染时做映射。
     "安装并开服":
         "Install & start",
-    "进分页向导:一页做一件事,带实时状态与可复制的命令":
-        "Open the step-by-step guide: one thing per page, with live status and copyable commands",
-    "补不了:Homebrew 还没有(先在上面用终端装),或五步都已完成":
-        "Nothing to fill in: Homebrew is still missing (install it in Terminal above), or all five steps are already done",
-    "把剩余步骤依次跑完:每步一页,带实时输出与成功/失败":
-        "Run the remaining steps in order: one page each, with live output and pass/fail",
+    "逐步查看安装进度和所需命令。":
+        "View installation progress and commands for each step.",
+    "请确认 Homebrew 已安装，且仍有待完成的步骤。":
+        "Check that Homebrew is installed and that there are setup steps left to complete.",
+    "按顺序执行剩余步骤，并显示每一步的输出和结果。":
+        "Run the remaining steps in order and view the output and result of each step.",
     "Steam 游戏(需要运行环境)":
         "Steam game (needs the runtime)",
     "第 1/2 步 · 准备运行环境":
@@ -17789,16 +17782,16 @@ private let kEnTable: [String: String] = [
         "Tested on ",
     "正在准备运行环境":
         "Preparing the runtime",
-    "不用你操作:应用会自动使用下载加速地址;想先验证一次,点右边按钮。":
-        "Nothing to do here — the app uses the download speed-up automatically; click the button to verify it once.",
+    "应用会自动使用下载加速地址。可使用右侧按钮验证连接。":
+        "CCGSL uses the download accelerator automatically. Use the button on the right to verify the connection.",
     "重新检测失败:网络不可用,改用内置数据":
         "Re-check failed: no network, using the built-in data",
     "已核对 ":
         "Checked ",
     " 款游戏":
         " games",
-    "运行环境还没起来,先做完第 4 页":
-        "The runtime is not up yet — finish page 4 first",
+    "运行环境尚未启动。请先完成第 4 页的启动步骤。":
+        "The runtime is not running. Complete the startup step on page 4 first.",
     "运行环境还不可用:先做完第 ④ 页(启动运行环境)。":
         "The runtime is not usable yet: finish step ④ (start the runtime) first.",
     "运行环境还不可用:先做完前面的步骤。":
@@ -17807,8 +17800,8 @@ private let kEnTable: [String: String] = [
         "Verified: this Mac can start servers.",
     "验收演示:为避免把运行环境装回本机,本步未真的执行外部命令。":
         "Acceptance demo: no external command was really run, so no runtime gets installed on this machine.",
-    "一键补齐完成:运行环境已就绪 —— 已自动进入游戏列表。":
-        "All remaining steps completed: the runtime is ready — moved to the game list automatically.",
+    "运行环境已就绪，已打开游戏列表。":
+        "The runtime is ready. The game list is open.",
     "兼容组件可用 ✓":
         "compatibility component available ✓",
     "兼容组件不可用 ✗":
@@ -17845,30 +17838,30 @@ private let kEnTable: [String: String] = [
         " (progress in Tasks)",
     "备份会保存到:":
         "Backups go to: ",
-    "没有找到存档目录(这台服务器可能还没生成过世界)":
-        "No save folder found (this server may not have generated a world yet)",
-    "备份目录要填绝对路径(例如 /Users/你的名字/Backups)":
-        "Enter an absolute path for the backup folder (for example /Users/you/Backups)",
-    "还没选备份目录,应用的默认位置也读不到,无法确定备份位置":
-        "No backup folder is set and the app's default location is unreadable, so the backup location is unknown",
-    "这个位置是一个文件,不是文件夹:":
-        "That location is a file, not a folder: ",
-    "建不了备份目录:":
+    "未找到世界存档目录。请确认服务器已生成世界。":
+        "World save folder not found. Check that the server has generated a world.",
+    "请输入备份文件夹的绝对路径，例如 /Users/用户名/Backups。":
+        "Enter the absolute path to the backup folder, such as /Users/username/Backups.",
+    "默认备份位置不可用，请选择备份文件夹。":
+        "The default backup location is unavailable. Choose a backup folder.",
+    "所选路径指向文件，请选择文件夹：":
+        "The selected path is a file. Choose a folder: ",
+    "无法创建备份文件夹：":
         "Could not create the backup folder: ",
-    "备份目录写不进东西:":
-        "The backup folder cannot be written to: ",
-    "备份目录不能放在这台服务器的目录里面(备份会连同自己一起打包):":
-        "The backup folder cannot be inside this server's folder (the backup would pack itself): ",
-    "同一次备份已经存在,没有覆盖:":
-        "This backup already exists and was not overwritten: ",
-    "备份失败:系统打包工具没能启动":
-        "Backup failed: the system packing tool could not start",
-    "备份失败(打包退出码 ":
-        "Backup failed (packing exit code ",
-    "备份文件没有落盘:":
-        "The backup file was not written: ",
-    "备份文件是空的(0 字节),没有当成成功:":
-        "The backup file is empty (0 bytes), so it is not counted as success: ",
+    "无法写入备份文件夹：":
+        "Could not write to the backup folder: ",
+    "请选择服务器目录以外的备份位置，以免将备份文件自身打包。当前位置：":
+        "Choose a backup folder outside the server directory to avoid including the archive in itself. Current location: ",
+    "同名备份已存在，原文件已保留：":
+        "A backup with this name already exists. The original file has been kept: ",
+    "无法启动系统归档工具，备份失败。":
+        "The system archive tool could not start. Backup failed.",
+    "归档失败，工具退出码：":
+        "Archive creation failed. Exit code: ",
+    "无法读取生成的备份文件：":
+        "Could not read the backup file after archiving: ",
+    "备份失败，生成的文件为 0 字节：":
+        "Backup failed. The archive is empty (0 bytes): ",
 
     "AI 服务": "AI service",
     "当前通道": "Current channel",
@@ -17879,11 +17872,11 @@ private let kEnTable: [String: String] = [
     "前往设置": "Go to Settings",
     "\n\n个人额度按北京时间每月刷新。在「设置 → AI 服务器助手」填好自己的 API 地址与 Key 即可继续使用 AI 开服助手。":
         "\n\nPersonal quota refreshes every month (Beijing time). Enter in your own API address and key under Settings > AI Server Assistant to keep using the AI setup assistant.",
-    "因官方服务器算力问题,如需解决高难度问题以及想要获取更快的响应速度,建议前往设置页面填写您获取到的第三方 OpenAI 信息。\n\n(错误详情: ":
-        "Due to official-server capacity limits, for harder problems or faster responses please fill in your third-party OpenAI details on the Settings page.\n\n(Error details: ",
+    "官方 AI 服务未能完成请求。请稍后重试，或在设置中改用自备 AI 服务。":
+        "The official AI service couldn’t complete the request. Try again later, or choose your own AI service in Settings.",
     "需要登录 CCGSL 通行证": "Sign in to your CCGSL passport",
-    "官方 AI 服务由 CCGSL 通行证账号开通:登录后会自动为你的账号开通官方 AI 服务,每月获得 ¥10 个人额度。登录在系统浏览器里完成(这里会自动等待,最多 180 秒)。":
-        "The official AI service is activated through your CCGSL passport account: signing in activates it for your account automatically, and gives you ¥10 of personal quota per month. Sign-in happens in your system browser (this window waits automatically for up to 180 seconds).",
+    "登录 CCGSL 通行证后即可使用官方 AI 服务，每月可使用 ¥10 个人额度。请在系统浏览器中完成登录，应用会等待 3 分钟。":
+        "Sign in with CCGSL Passport to use the official AI service with ¥10 of personal credit each month. Complete sign-in in your default browser. The app will wait for up to 3 minutes.",
     "正在重新获取官方 AI 凭据…": "Fetching the official AI credential again...",
     // ---- 免登录公共池、个人月额度与排队----
     // 口径与 kAiQuotaExhaustedText 同族:中文原文就是 key;每句**全局只有一份定义**
@@ -17907,120 +17900,119 @@ private let kEnTable: [String: String] = [
         "Getting the no-sign-in trial credential for the official AI service; please send again in a moment.",
     "前方还有人在使用公共额度,正在排队,请稍候…":
         "Other people are using the public quota right now; you are in the queue, please wait...",
-    "登录后可获得你自己的额度":
-        "Sign in to get your own quota",
-    "你现在使用的是公共体验额度(多人共享,最多 2 人同时使用,其他人排队)。登录 CCGSL 通行证后,可获得你账号自己的每月 ¥10 额度,且不受并发限制。登录在系统浏览器里完成(这里会自动等待,最多 180 秒)。":
-        "You are currently using the public trial quota (shared, up to 2 people at the same time, the rest queue). After signing in to your CCGSL passport you get your own account's ¥10 per month and no concurrency limit. Sign-in happens in your system browser (this window waits up to 180 seconds automatically).",
+    "登录后可获得个人额度":
+        "Sign in for a personal quota",
+    "当前使用公共体验额度，最多支持 2 人同时使用，其他请求将排队。登录 CCGSL 通行证后，每月可使用 ¥10 个人额度，不受公共体验的并发限制。请在系统浏览器中完成登录。应用会等待 3 分钟。":
+        "You’re using the shared trial quota. Up to two people can use it at once. Other requests are queued. Sign in with CCGSL Passport for ¥10 of personal credit each month, without the shared trial’s concurrency limit. Complete sign-in in your default browser. The app will wait for up to 3 minutes.",
     "继续免登录使用":
         "Keep using without signing in",
-    "公共额度正在排队":
-        "Public quota: you are in the queue",
+    "公共体验请求正在排队":
+        "Public trial request queued",
     "公共体验额度已用完":
         "Public trial quota is used up",
     "官方 AI 服务未就绪:未登录时会自动获取免登录体验额度(多人共享);也可以登录 CCGSL 通行证获得你账号自己的额度,且不受并发限制。":
         "The official AI service is not ready yet: without signing in it will fetch the no-sign-in trial quota (shared) automatically; you can also sign in to your CCGSL passport to get your own account's quota with no concurrency limit.",
     "未登录也可以直接使用官方 AI 服务(公共体验额度,多人共享);登录 CCGSL 通行证还能获得你账号自己的额度,且不受并发限制。":
         "You can use the official AI service without signing in (public trial quota, shared by everyone); signing in to your CCGSL passport also gives you your own account's quota and no concurrency limit.",
-    "下载核心、服务端与安装器都走这里选的来源。":
-        "Cores, server files and installers all come from the source picked here.",
+    "核心、服务端和安装器均使用所选下载源。":
+        "The selected source is used for server cores, server software, and installers.",
     "下载线程": "Download threads",
-    "不填自己的 Key 时用官方服务。": "With no Key of your own, the official service is used.",
-    "中文服常见 GBK;新一点的服多用 UTF-8。":
-        "Chinese servers often use GBK; newer ones mostly use UTF-8.",
-    "停服后自动清空,下一次开服从空白开始。":
-        "Clears the console when a server stops, so the next start begins empty.",
+    "默认使用 CCGSL 官方 AI 服务。": "CCGSL uses its official AI service by default.",
+    "请选择服务端使用的编码，常见值为 UTF-8 和 GBK。":
+        "Choose the encoding used by the server, such as UTF-8 or GBK.",
+    "停服后清空控制台显示，下次启动时仅显示新输出。":
+        "Clear the console when the server stops. Only new output appears on the next start.",
     "停止时先发送停止指令": "Send a stop command before shutting down",
-    "关掉后同一时间只下一个文件。": "When off, only one file downloads at a time.",
-    "关掉后每台服务器单独保存一份配置。":
-        "When off, every server keeps its own copy of the settings.",
-    "关掉后直接结束进程,存档可能来不及保存。":
-        "When off, the process is ended directly — the world may not be saved in time.",
-    "关掉就走官方来源;海外网络更快。":
-        "Turn it off to use official sources — faster on overseas networks.",
-    "再次下载同一个文件时怎么做。": "What to do when the same file is downloaded again.",
-    "分成几类放在左边;⌘, 也能打开同一套设置":
-        "Grouped by category on the left; ⌘, opens the same settings",
+    "关闭后，文件将依次下载。": "When disabled, files download one at a time.",
+    "关闭后，各服务器将分别保存配置。":
+        "When disabled, each server stores its own configuration.",
+    "关闭此项将直接结束服务器进程，可能丢失未保存的进度。":
+        "Turning this off ends the server process immediately. Unsaved progress may be lost.",
+    "关闭加速后将使用官方来源。":
+        "Turn off acceleration to use the official source.",
+    "选择目标文件已存在时的处理方式。": "Choose what happens when the destination file already exists.",
+    "选择左侧分类查看设置。按 ⌘, 可打开独立设置窗口。":
+        "Choose a category from the sidebar, or press ⌘, to open Settings in a separate window.",
     "创云镜像": "CoreYun mirror",
-    "只备份存档（主世界、下界、末地）;改位置只影响之后的备份。":
-        "Only world saves are backed up (overworld, Nether, End); a new folder affects later backups only.",
-    "只影响新建的服务器,已有的留在原处。":
-        "Affects new servers only; existing ones stay where they are.",
+    "备份范围为主世界、下界和末地的存档。更改目录仅影响之后创建的备份。":
+        "Backups include saves from the Overworld, Nether, and End. A folder change applies to future backups.",
+    "此目录仅用于新建服务器。现有服务器的位置保持不变。":
+        "This folder is used for new servers. Existing servers stay in their current locations.",
     "同名文件": "Duplicate files",
-    "同时下载的分段数;网络不稳时调小一点。":
-        "How many parts download at once; lower it on an unstable network.",
-    "国内直连官方来源常常失败,建议保持打开。":
-        "Reaching official sources directly often fails here — keep this on.",
-    "官方服务由本软件提供,开箱可用,不用自己申请 Key。":
-        "The official service is provided by this app — ready to use, no Key needed.",
+    "设置同时下载的分段数。连接不稳定时可减少分段数。":
+        "Set the number of segments downloaded at once. Use fewer segments if the connection is unstable.",
+    "无法直连官方来源时，可启用下载加速。":
+        "Enable download acceleration if the official source is unreachable.",
+    "使用 CCGSL 官方服务无需填写 API 密钥。":
+        "You don’t need an API key to use CCGSL’s official service.",
     "官方服务": "Official service",
     "CCGSL AI服务条款": "CCGSL AI Terms of Service",
     "使用官方 AI 服务前请先阅读并同意以下条款。":
         "Please read and accept the following terms before using the official AI service.",
     "接受并继续": "Accept and continue",
-    "推荐填自己的接口地址与 Key:更稳定、不受共享额度限制。":
-        "We recommend using your own endpoint and key: more stable, and not subject to shared quotas.",
-    "不想用官方服务?填上你自己的接口地址与 Key 即可,更稳定、不受共享额度限制。":
-        "Prefer not to use the official service? Enter your own endpoint and key instead — more stable, and not subject to shared quotas.",
-    "已选择不使用官方 AI 服务。填上你自己的接口地址与 Key 就能继续用 AI:更稳定,也不受共享额度限制。":
-        "You chose not to use the official AI service. Enter your own endpoint and key to keep using AI: more stable, and not subject to shared quotas.",
-    "去填写自己的接口": "Set up my own endpoint",
-    "填了 Key 就以这里为准。": "Once a Key is filled in, these settings are used.",
-    "填了就能自动下载游戏封面图,不填也不影响使用。":
-        "Fill it in to fetch cover art automatically; optional.",
+    "使用自备服务时，额度由所选服务商决定。":
+        "If you use your own service, your provider sets the quota.",
+    "也可在设置中配置自备 AI 服务。使用额度由服务商决定。":
+        "You can also configure your own AI service in Settings. Usage limits are set by your provider.",
+    "本次未启用官方 AI 服务。可在设置中填写自备服务的 API 地址和密钥，继续使用 AI。":
+        "The official AI service is off for this session. To continue using AI, enter your provider’s API address and key in Settings.",
+    "配置自备 AI 服务": "Configure your own AI service",
+    "保存 API 密钥后，AI 请求将使用此服务。": "After you save your API key, AI requests will use this service.",
+    "提供密钥后可自动下载游戏封面。此项为可选。":
+        "Enter a key to download game cover art automatically. This setting is optional.",
     "处理器架构": "Processor",
-    "安装 Forge 时走国内加速源": "Use the faster source when installing Forge",
-    "安装 NeoForge 时走国内加速源": "Use the faster source when installing NeoForge",
-    "安装器要从国外仓库拉几十个文件,关掉后国内可能装不上。":
-        "The installer pulls dozens of files from overseas; turning this off may fail here.",
+    "使用国内镜像安装 Forge": "Use a domestic mirror to install Forge",
+    "使用国内镜像安装 NeoForge": "Use a domestic mirror to install NeoForge",
+    "安装器需要下载多个依赖文件。无法访问官方仓库时，可启用加速。":
+        "The installer downloads several dependencies. Enable acceleration if the official repositories are unreachable.",
     "导入整合包": "Import a modpack",
-    "导入整合包时,把只给客户端用的模组剔掉。":
-        "Client-only mods are left out when importing a modpack.",
-    "导入整合包时走国内加速源": "Use the faster source when importing a modpack",
+    "导入整合包时排除仅适用于客户端的模组。":
+        "Exclude client-only mods when importing a modpack.",
+    "导入整合包时使用国内镜像": "Use a domestic mirror for modpack imports",
     "封面图服务密钥（可选）": "Cover art service key (optional)",
-    "少数还没翻译的条目会显示中文。": "A few untranslated entries still show Chinese.",
+    "未提供译文的内容将以中文显示。": "Content without a translation is shown in Chinese.",
     "已同意服务条款": "Terms accepted",
     "开发者模式（记录详细日志）": "Developer mode (verbose logs)",
-    "开机后自动打开这个软件。": "Open this app automatically after you log in.",
-    "打开新建页时先选好这一类核心。": "Preselects this core type on the New Server page.",
-    "报告只留在本机,不会自动上传。":
-        "Reports stay on this Mac and are never uploaded automatically.",
+    "登录 macOS 时自动打开 CCGSL。": "Open CCGSL automatically when you log in to macOS.",
+    "打开新建服务器页面时，默认选中此核心类型。": "Preselect this core type when creating a server.",
+    "反馈报告保存在本机，仅在手动提交后发送。":
+        "Feedback reports are stored on this Mac and are shared only if you submit them.",
     "按文件校验值过滤": "Filter by file checksum",
     "按社区模组库条目过滤": "Filter by community library entries",
     "按社区模组库的判定过滤": "Filter using the community library",
-    "换主题或语言,立即生效。": "Theme and language apply right away.",
-    "排查问题时打开:日志更详细,平时可以关掉。":
-        "Turn on when troubleshooting: more detailed logs.",
-    "控制台右下角那排常用指令按钮。":
-        "The row of common commands at the bottom-right of the console.",
-    "支持任何兼容 OpenAI 接口的服务,例如 DeepSeek、硅基流动。":
-        "Works with any OpenAI-compatible service, e.g. DeepSeek.",
+    "外观和语言设置立即生效。": "Appearance and language changes take effect immediately.",
+    "启用后会记录详细日志，便于排查问题。":
+        "Record detailed logs for troubleshooting.",
+    "在控制台右下角显示常用指令。":
+        "Show common commands in the lower-right corner of the console.",
+    "支持兼容 OpenAI 接口的服务，如 DeepSeek、硅基流动。":
+        "Works with OpenAI-compatible services such as DeepSeek and SiliconFlow.",
     "数据存放位置": "Data location",
-    "新建的服务器自动同意用户协议,省去每台手动点一次。":
-        "New servers accept the user agreement for you.",
+    "启用后，将为新建的 Minecraft 服务器自动接受最终用户许可协议（EULA）。":
+        "When enabled, the Minecraft End User License Agreement (EULA) is accepted automatically for new servers.",
     "显示": "Display",
     "更新地址（可选，留空即从项目发行版获取）": "Update address (optional — empty means the project's releases)",
-    "留空即从项目官方发行版获取更新,不用自己填地址。":
-        "Leave it empty to get updates from the project's official releases — no address to fill in.",
-    "有少数开关是另一套系统的版本才有的功能,这里不提供。":
-        "A few switches exist only in the other platform's build and are not offered here.",
+    "留空时使用官方更新源。":
+        "Leave this blank to use the official update source.",
+
     "服务地址": "Service address",
-    "服务端输出的字是乱码时,改「输出解码」。":
-        "Change the output decoding if server text looks garbled.",
+    "控制台文字显示异常时，请调整「输出解码」。":
+        "If console text is unreadable, change the output encoding.",
     "查看并同意服务条款": "Review and accept the terms",
-    "核心与服务端走国内加速源": "Use the faster source for cores and server files",
+    "使用国内镜像下载核心和服务端": "Use a domestic mirror for cores and server downloads",
     "游戏封面图": "Game cover art",
     "留空 = 默认位置": "Empty = default location",
-    "留空就用内置地址。": "Empty uses the built-in address.",
+    "留空时使用默认地址。": "Leave blank to use the default address.",
     "社区模组库地址（可留空）": "Community library address (optional)",
     "自备服务": "My own service",
     "过滤界面类模组": "Filter UI-only mods",
-    "连不上或没有新版本时会在这里说明。":
-        "A note appears here when it cannot connect or nothing is new.",
+    "这里显示最近一次更新检查的结果。":
+        "The result of the latest update check appears here.",
     "退出时清空新建页的临时内容":
         "Clear the New Server page's temporary content when quitting",
     "高级": "Advanced",
-    "点「打开反馈页面」把报告发到项目主页,正文已去掉个人信息。":
-        "Use \"Open feedback page\" to send a report to the project page — personal details are stripped.",
+    "可复制已脱敏的报告，在反馈页面核对后提交。":
+        "Copy the redacted report, review it on the feedback page, and submit it when ready.",
     "AI": "AI",
     "反馈与关于": "Feedback & About",
     "新建 Steam 游戏服务器": "New Steam game server",
@@ -18042,20 +18034,20 @@ private let kEnTable: [String: String] = [
     "服务端压缩包": "Server archive",
     " · 将安装 ": " · installs ",
     " · 跳过客户端专用 ": " · skips client-only ",
-    "这个文件不是压缩包,读不出里面的内容":
-        "This file is not an archive — nothing could be read from it",
-    "整合包清单读不出来(文件损坏或格式不对)":
-        "The modpack manifest could not be read (damaged file or wrong format)",
-    "这个压缩包里没有整合包清单 —— 要开服务端压缩包,请用「服务端压缩包开服」":
-        "This archive has no modpack manifest — to run a server archive, use \"Server archive\" instead",
-    "整合包里没写 Minecraft 版本,无法开服":
-        "The modpack does not say which Minecraft version it uses, so it cannot be started",
-    "整合包里没写用哪个加载器,无法开服":
-        "The modpack does not say which loader it uses, so it cannot be started",
-    " 加载器暂不支持,这个整合包开不了服":
-        " loader is not supported yet, so this modpack cannot be started",
-    "整合包里没写加载器版本,无法开服":
-        "The modpack does not say which loader version it uses, so it cannot be started",
+    "无法读取压缩包内容。请选择可正常打开的压缩包。":
+        "Could not read the archive. Select an archive that opens correctly.",
+    "无法读取整合包清单。文件可能已损坏，或清单格式不受支持。":
+        "Could not read the modpack manifest. The file may be damaged or the manifest format may be unsupported.",
+    "压缩包中未找到整合包清单。如需导入服务端压缩包，请选择「服务端压缩包开服」。":
+        "No modpack manifest was found. To import a server archive, choose “Server archive”.",
+    "整合包未指定 Minecraft 版本，无法创建服务器。":
+        "The modpack does not specify a Minecraft version. The server cannot be created.",
+    "整合包未指定模组加载器，无法创建服务器。":
+        "The modpack does not specify a mod loader. The server cannot be created.",
+    " 加载器暂不受支持，无法使用此整合包创建服务器。":
+        " is not a supported loader. This modpack cannot be used to create a server.",
+    "整合包未指定模组加载器版本，无法创建服务器。":
+        "The modpack does not specify a mod loader version. The server cannot be created.",
     "另一个窗口也在使用同一份数据。同时操作可能让同一台服务器被启动两次。":
         "Another window is using the same data. Working in both at once can start the same server twice.",
     "另一个窗口正在启动这台服务器，请稍候再试。":
@@ -18071,8 +18063,8 @@ private let kEnTable: [String: String] = [
     "正在创建服务器并写入配置": "Creating the server and writing its settings",
     "正在指定本机 Java 运行环境": "Selecting the local Java runtime",
     "建服完成,可在「服务器」页启动": "Server created — start it from the Servers page",
-    "已取消(AI 发起的任务被取消,未留下半成品)":
-        "Cancelled (the AI task was cancelled; nothing half-finished was left behind)",
+    "AI 任务已取消，未保留未完成的文件。":
+        "The AI task was canceled. No partial files were retained.",
     "AI 发起的任务在「任务中心」看进度、日志,并可随时取消":
         "Tasks started by AI show their progress and log in the Task Center, and can be cancelled there",
     "已开始(任务 ": "Started (task ",
@@ -18081,30 +18073,30 @@ private let kEnTable: [String: String] = [
     "已下载到本机:": "Downloaded to this machine: ",
     "),可在「任务中心」查看进度与日志": ") — watch its progress and log in the Task Center",
     "已取消:": "Cancelled: ",
-    "的这项任务在「任务中心」被取消,已停止下载,未留下半成品":
-        " task was cancelled in the Task Center; the download was stopped and nothing half-finished was left",
+    "的任务已在「任务中心」取消。下载已停止，未保留未完成的文件。":
+        " was canceled in Task Center. The download stopped and no partial files were retained.",
     "已取消(终态见「任务中心」)": "Cancelled (see the Task Center for the final state)",
     "已开始下载核心(进度见「任务中心」)": "Core download started (progress in the Task Center)",
     "核心已下载到本机": "Core downloaded to this machine",
     "已开始备份(进度见「任务中心」)": "Backup started (progress in the Task Center)",
     "已加入下载队列:": "Added to the download queue: ",
     "下载 %@:%.1f/%.1f MB": "Downloading %@: %.1f/%.1f MB",
-    "没有留下半成品目录(服务器目录还没建出来)":
-        "No half-finished folder was left behind (the server folder was never created)",
-    "服务器目录是任务开始前就有的,保留不删:": "The server folder already existed, so it was kept: ",
+    "尚未创建服务器目录。":
+        "The server directory has not been created.",
+    "已保留任务开始前已有的服务器目录：": "Existing server directory retained: ",
     "已删除半成品服务器目录 ": "Removed the half-finished server folder ",
     "已取消下载(": "Cancelled the download (",
     " → 已取消,未完成的分段由核心清理)": " → cancelled; unfinished segments are cleaned up)",
-    "下载队列里那一条已经结束,无需再停": "The queued download had already finished, nothing to stop",
-    "这次动作没有正在跑的下载": "This action had no running download",
+    "此下载任务已结束。": "This download has already finished.",
+    "当前任务没有进行中的下载。": "This task has no active downloads.",
 
     // MARK: - AI 聊天(气泡 / 思考过程 / Markdown / 写操作审批卡)
     // 这一段全是用户能看到的字:气泡标题、折叠块措辞、审批卡的动词与字段标签、风险提示。
     "回到最新": "Back to latest",
-    "跳到最新的消息": "Jump to the newest message",
+    "跳转到最新消息": "Jump to the latest message",
     "正在输入…": "Typing…",
-    "停止这次回答(已经收到的部分会留在对话里)":
-        "Stop this answer (what has already arrived stays in the conversation)",
+    "停止生成，保留已收到的回答":
+        "Stop generating and keep the reply so far",
     "已停止(上面保留的是已经收到的部分)": "Stopped (what already arrived is kept above)",
     "(上面保留的是已经收到的部分)": " (what already arrived is kept above)",
     "没能发出这次请求(本地网络线程起不来),请重试。":
@@ -18112,9 +18104,8 @@ private let kEnTable: [String: String] = [
     // 流式改一次性(自动回退 / 用户关掉开关)时的取回答复 + 设置里的开关。
     "正在获取回答…": "Getting the answer…",
     "使用流式输出（逐字显示回答）": "Stream the answer (word-by-word replies)",
-    "默认打开:回答会一个字一个字显示。如果服务商或代理不支持,关掉它就会改成一次性拿到整段回答。":
-        "On by default: the answer appears word by word. If your provider or proxy does not support "
-        + "streaming, turn it off to get the whole answer in one piece.",
+    "流式输出会逐步显示回答。如果服务商或代理不支持，可关闭此项，等待完整回答。":
+        "Streaming shows the reply as it is generated. If your provider or proxy doesn’t support streaming, turn this off to receive the full reply at once.",
     "展开或收起思考过程与工具调用": "Show or hide the reasoning and tool calls",
     "技术详情": "Technical details",
     "收起技术详情": "Hide technical details",
@@ -18123,11 +18114,11 @@ private let kEnTable: [String: String] = [
     "已复制": "Copied",
     "代码": "Code",
     "未写完": "Unfinished",
-    "打开这个链接?": "Open this link?",
-    "这次请求的参数不是有效的 JSON,界面列不出关键信息;建议这一次选择拒绝。":
-        "The arguments in this request are not valid JSON, so the key details cannot be listed. Please reject this one.",
-    "这次请求少了必要信息:": "Some required information is missing: ",
-    "。可以拒绝,让助手问清楚再试。": ". You can reject and let the assistant ask for it.",
+    "在浏览器中打开此链接？": "Open this link in your browser?",
+    "操作参数格式无效，无法核对操作内容。建议拒绝此次请求。":
+        "The request contains invalid parameters, so you can’t review what it will do. Decline this request.",
+    "此操作缺少以下信息：": "This action is missing the following information: ",
+    "。可拒绝此次请求，补充信息后重试。": ". You can decline this request and try again after providing the missing details.",
     "执行操作": "Run",
     "操作": "Action",
     "核心": "Core",
@@ -18253,10 +18244,10 @@ private let kEnTable: [String: String] = [
         ", actual ",
     ",新包 ":
         ", new package: ",
-    "上次更新启动失败,已自动回滚到原来的版本。":
-        "The last update failed to start, so the previous version was restored.",
-    "下载中断:数据没传完就断了。":
-        "Download interrupted: the transfer stopped before finishing.",
+    "新版本未能启动，已恢复到上一版本。":
+        "The new version couldn’t start. The previous version has been restored.",
+    "下载中断，文件未接收完整。":
+        "The download was interrupted before the file was complete.",
     "下载内容的校验和与清单不一致(清单 ":
         "The download's checksum does not match the manifest (manifest ",
     "下载到的文件大小与清单不一致(清单 ":
@@ -18267,58 +18258,58 @@ private let kEnTable: [String: String] = [
         "Download and update",
     "下载没有完成。":
         "The download did not finish.",
-    "下载的文件没存下来:":
-        "The downloaded file could not be saved: ",
-    "下载超时:对方一直没有回应。":
-        "Download timed out: no response from the server.",
-    "先停掉服务器并继续更新":
-        "Stop the servers and update",
+    "无法保存下载的文件：":
+        "Unable to save the downloaded file:",
+    "下载超时，服务器未及时响应。":
+        "The download timed out while waiting for the server.",
+    "停止服务器并更新":
+        "Stop servers and update",
     "公证与分发凭据":
         "Notarization and distribution",
-    "压缩包解不开:":
-        "Could not unpack the archive: ",
-    "启动后自动检查有没有新版本;只检查,不会自己下载或安装。":
-        "Look for a new version at launch. Checking only — it never downloads or installs by itself.",
+    "无法解压更新包：":
+        "Unable to extract the update archive:",
+    "启动时自动检查新版本。下载和安装需手动确认。":
+        "Check for updates at launch. You choose when to download and install them.",
     "域名解析失败:找不到下载地址对应的服务器。":
         "DNS lookup failed: the download server was not found.",
-    "安装包打不开:":
-        "Could not open the disk image: ",
-    "对方服务器返回了异常状态(对方返回 ":
-        "The server returned an error (HTTP ",
+    "无法打开更新磁盘映像：":
+        "Unable to open the update disk image:",
+    "下载服务器返回了意外状态 (代码 ":
+        "The download server returned an unexpected status (code ",
     "已停止下载新版本":
         "Stopped downloading the new version",
     "已取消,没有改动已安装的应用。":
         "Canceled; the installed app was not changed.",
-    "已复制到「应用程序」,正在从那里重新打开…":
-        "Copied to Applications; reopening from there…",
+    "已复制到「应用程序」，正在打开新副本…":
+        "Copied to Applications. Opening the new copy…",
     "已安装的应用没有被改动":
         "The installed app was left untouched",
     "已是最新版本。":
         "You are on the latest version.",
     "已更新到 ":
         "Updated to ",
-    "已经停下来的:":
-        "Already stopped: ",
-    "这次没有动它们,但还在运行:":
-        "Still running, but not touched this time: ",
+    "已停止：":
+        "Stopped: ",
+    "未请求停止且仍在运行：":
+        "Still running (no stop requested): ",
     "应用不在「应用程序」文件夹里(当前位置:":
         "The app is not in the Applications folder (currently in: ",
-    "应用内置的发布公钥读不出来。":
-        "The bundled publisher key could not be read.",
+    "无法读取应用内置的发布公钥。":
+        "Unable to read the app’s built-in release public key.",
     "应用更新":
         "App update",
     "应用更新自检":
         "App update self-test",
-    "应用没拷出来:":
-        "Could not copy the app out: ",
+    "无法从更新包复制应用：":
+        "Unable to copy the app from the update package:",
     "应用签名":
         "App signature",
     "打开「应用程序」":
         "Open Applications",
     "打开日志":
         "Open log",
-    "把 CCGSL 移到「应用程序」":
-        "Move CCGSL to Applications",
+    "将 CCGSL 复制到「应用程序」":
+        "Copy CCGSL to Applications",
     "数字签名":
         "Digital signature",
     "新版本没有通过系统的分发校验(需要已公证的正式版本):":
@@ -18327,20 +18318,20 @@ private let kEnTable: [String: String] = [
         "The new version's signature has no team identifier, so it is not from the same publisher.",
     "新版本的签名方与当前应用不一致(当前 ":
         "The new version is signed by a different publisher (installed app: ",
-    "新版本的签名校验没通过:":
-        "The new version's code signature did not verify: ",
+    "新版本的应用签名验证失败：":
+        "The new version’s app signature could not be verified:",
     "暂不更新":
         "Not now",
-    "更新会在应用退出后完成,随后自动重新打开。":
-        "The update finishes after the app quits, then the app reopens by itself.",
-    "更新会把应用关掉再换上新版本,正在运行的服务器会一起停掉:":
-        "The update closes the app and switches in the new version, so the servers that are running will be stopped as well:",
-    "更新包里不止一个应用,不敢乱挑。":
-        "The update package contains more than one app; refusing to guess.",
-    "更新包里没有应用。":
-        "The update package contains no app.",
-    "更新地址不是 https,出于安全考虑不下载。":
-        "The update URL is not HTTPS; refusing to download.",
+    "CCGSL 将退出以完成更新，随后自动重新打开。":
+        "CCGSL will quit to finish the update, then reopen automatically.",
+    "更新需要退出 CCGSL，并先停止以下服务器：":
+        "CCGSL must quit to update. These servers need to stop first:",
+    "更新包包含多个应用，无法确定要安装哪一个。":
+        "The update package contains multiple apps. CCGSL can’t determine which one to install.",
+    "更新包中未找到应用。":
+        "No app was found in the update package.",
+    "更新地址必须使用 HTTPS，已停止下载。":
+        "The download was stopped because the update address must use HTTPS.",
     "更新完成":
         "Update complete",
     "更新已完成,应用即将重启。":
@@ -18348,8 +18339,8 @@ private let kEnTable: [String: String] = [
     "更新没有完成,当前应用没有被改动。":
         "The update did not finish; the installed app was left untouched.",
     "清单中的版本号与发行版不一致。": "The manifest version does not match the release.",
-    "更新清单里没写版本号。":
-        "The update manifest has no version.",
+    "更新清单缺少版本号。":
+        "The update manifest is missing its version number.",
     "有服务器正在运行,请先全部停止再更新。":
         "A server is still running. Stop every server first, then update.",
     "校验和":
@@ -18368,74 +18359,74 @@ private let kEnTable: [String: String] = [
         "Quitting to finish the update…",
     "没有权限改动 ":
         "No permission to modify the app in ",
-    "没能准备替换脚本:":
-        "Could not prepare the replacement script: ",
-    "没能启动替换助手,更新已中止。":
-        "Could not start the replacement helper; the update was stopped.",
-    "没能把新版本放到替换位置:":
-        "Could not stage the new version: ",
-    "清单里的签名格式不对。":
-        "The signature in the manifest has the wrong format.",
+    "无法准备更新脚本：":
+        "Unable to prepare the update script:",
+    "无法启动更新助手，更新已中止。":
+        "The update helper couldn’t start. The update has stopped.",
+    "无法将新版本移入更新暂存位置：":
+        "Unable to move the new version into the update staging folder:",
+    "更新清单中的签名格式无效。":
+        "The signature in the update manifest has an invalid format.",
     "版本号":
         "Version",
     "稍后":
         "Later",
     "签名无效":
         "Invalid signature",
-    "签名无效:这个包不是发布方签的,或者内容被改过。":
-        "Invalid signature: this package was not signed by the publisher, or its contents changed.",
+    "更新包签名无效。发布方不匹配或文件内容已更改。":
+        "The update package signature is invalid. The publisher may differ or the contents may have changed.",
     "签名有效(Ed25519)":
         "Signature is valid (Ed25519)",
     "签名有效,发布方一致(":
         "Signature is valid and the publisher matches (",
     "签名有效;本机应用不带团队标识,未做团队一致性核对。":
         "Signature is valid; the installed app has no team identifier, so publisher matching was skipped.",
-    "继续会先按正常流程逐台停止这些服务器,然后开始下载新版本。":
-        "Continuing stops those servers one by one the normal way, then starts downloading the new version.",
+    "继续后将逐台正常停服，全部停止后开始下载更新。":
+        "If you continue, each server will shut down normally in turn. The update will download once they have all stopped.",
     "网络不可用。":
         "The network is unavailable.",
     "自动检查更新":
         "Check for updates automatically",
-    "读不到下载的文件。":
-        "The downloaded file could not be read.",
-    "读不到新版本的版本号。":
-        "Could not read the new version's number.",
-    "还有服务器没停下来,更新没有开始。请先把它们停掉再试。":
-        "Some servers have not stopped yet, so the update never started. Stop them first and try again.",
+    "无法读取下载的文件。":
+        "Unable to read the downloaded file.",
+    "无法读取新版本的版本号。":
+        "Unable to read the new app’s version number.",
+    "更新尚未开始。请先停止仍在运行的服务器，再重新开始更新。":
+        "The update hasn’t started. Stop the servers that are still running, then try again.",
     "这个应用没有内置发布公钥,不能验证更新包的来源。":
         "This app has no bundled publisher key, so the origin of the update cannot be verified.",
-    "这个应用现在是从一个临时位置运行的,没法在原地更新。请先把 CCGSL 拖进「应用程序」文件夹,再从那里打开。":
-        "This app is running from a temporary read-only location, so it cannot be replaced in place. Drag CCGSL into the Applications folder first, then open it from there.",
-    "这个更新包的类型不认识(只支持 zip 与 dmg)。":
-        "Unknown update package type (only zip and dmg are supported).",
-    "这个版本的清单里没有下载地址,请到项目主页手动下载。":
-        "This version's manifest has no download URL. Please download it from the project page.",
-    "这个版本的清单里没有校验和,不能自动更新,请到项目主页手动下载。":
-        "This version's manifest has no checksum, so it cannot be updated in-app. Please download it from the project page.",
-    "这个版本的清单里没有签名,不能自动更新,请到项目主页手动下载。":
-        "This version's manifest is unsigned, so it cannot be updated in-app. Please download it from the project page.",
+    "CCGSL 正从临时位置运行。请将其拖入「应用程序」文件夹，再打开以继续更新。":
+        "CCGSL is running from a temporary location. Drag it into Applications, then open it from there to continue the update.",
+    "更新包格式不受支持。自动更新仅支持 ZIP 和 DMG 文件。":
+        "Unsupported update format. Automatic updates support only ZIP and DMG files.",
+    "更新清单缺少下载地址。请从项目主页下载此版本。":
+        "The update manifest is missing a download address. Download this version from the project page.",
+    "更新清单缺少校验和。请从项目主页下载此版本。":
+        "The update manifest has no checksum. Download this version from the project page.",
+    "更新清单缺少签名。请从项目主页下载此版本。":
+        "The update manifest has no signature. Download this version from the project page.",
     "官方 AI 服务需要先登录 CCGSL 通行证(登录后自动开通,每月获得 ¥10 个人额度);也可在「设置 → AI 服务器助手」配置自己的 OpenAI 兼容服务。":
         "The official AI service needs a CCGSL Passport sign-in (signing in activates it automatically and gives you ¥10 of personal quota per month). You can also set up your own OpenAI-compatible service in Settings → AI Server Assistant.",
     "官方服务账号": "Official service account",
-    "登录一次,云存档与 AI 共用同一个账号。": "Sign in once — cloud save and AI share the same account.",
+    "云存档和官方 AI 共用 CCGSL 通行证，登录一次即可。": "Sign in once with your CCGSL Passport to use cloud saves and the official AI service.",
     "登录 / 注册": "Sign in / Sign up",
     "正在等待浏览器完成登录…": "Waiting for the browser to finish signing in…",
     "已收到浏览器授权，正在完成登录…": "Browser authorization received. Finishing sign-in…",
     "登录会话无法保存到本机。": "Could not save the sign-in session on this Mac.",
-    "已有一次登录正在等待，请回到已打开的浏览器登录页。": "A sign-in is already in progress. Return to the open sign-in page.",
+    "登录已在浏览器中开始，请返回该页面完成登录。": "Sign-in has already started. Return to the browser tab to finish.",
     "已登录": "Signed in",
     "退出登录": "Sign out",
     "重试获取凭据": "Retry fetching credentials",
-    "凭据还没就绪": "credentials not ready yet",
+    "尚未获取 AI 凭据": "AI credentials not yet available",
     "本月 AI 额度剩余": "Monthly AI quota remaining",
     "额度已用完": "Quota exhausted",
-    "登录成功,官方 AI 服务已开通。": "Signed in — the official AI service is now activated.",
-    "登录成功,但官方 AI 凭据还没就绪;稍后点「重试获取凭据」。": "Signed in, but the official AI credential is not ready yet; click “Retry fetching credentials” in a moment.",
-    "已退出登录(本机凭据已清除)。": "Signed out (local credentials cleared).",
+    "已登录，官方 AI 服务可用。": "Signed in. The official AI service is ready.",
+    "已登录，暂时无法获取官方 AI 凭据。请稍后选择「重试获取凭据」。": "Signed in, but AI credentials are temporarily unavailable. Choose “Retry fetching credentials” later.",
+    "已退出登录，并清除本机登录凭据。": "Signed out. Sign-in credentials have been cleared from this Mac.",
     "登录没有完成:": "Sign-in did not complete: ",
     "已在浏览器中打开登录页,请完成登录…": "The sign-in page is open in your browser — please finish signing in…",
     "无法打开系统浏览器。请手动访问下面这个地址完成登录:": "Could not open the system browser. Please open this address manually to finish signing in:",
-    "登录成功,正在开通官方 AI 服务…": "Signed in — activating the official AI service…",
+    "已登录，正在获取官方 AI 凭据…": "Signed in. Fetching credentials for the official AI service…",
     "已取消浏览器登录。": "Browser sign-in cancelled.",
     "浏览器登录失败:": "Browser sign-in failed: ",
     "浏览器登录未完成。": "Browser sign-in did not complete.",
@@ -18460,15 +18451,15 @@ private let kEnTable: [String: String] = [
     "官方 AI 凭据接口返回的不是 JSON。": "The official AI credential endpoint did not return JSON.",
     "官方 AI 凭据接口没有返回可用的凭据。": "The official AI credential endpoint returned no usable credential.",
     "配额接口没有返回可解析的 JSON。": "The quota endpoint returned no parsable JSON.",
-    "已经登录 CCGSL 通行证,但官方 AI 凭据还没就绪(账号服务暂时取不到);请稍后点「重试获取」,不需要重新登录。": "You are signed in to your CCGSL passport, but the official AI credential is not ready yet (the account service is temporarily unreachable); click “Retry” in a moment — there is no need to sign in again.",
+    "已登录 CCGSL 通行证，暂时无法获取官方 AI 凭据。请稍后选择「重试获取凭据」，无需重新登录。": "You’re signed in to CCGSL Passport, but AI credentials are temporarily unavailable. Choose “Retry fetching credentials” later. You don’t need to sign in again.",
     "「API 地址」里填的是已下线的官方旧地址,该地址已被拒绝使用。官方 AI 服务请登录 CCGSL 通行证后直接使用(无需填写地址);要使用自己的服务商,请把地址改成服务商地址(例如 https://api.deepseek.com)。": "The “API address” holds a retired old official address, which is refused. For the official AI service, just sign in to your CCGSL passport (no address needed); to use your own provider, put that provider’s API address there instead.",
     "检测到一份旧版官方 AI 配置(已下线的地址),已清除该地址与随附凭据并切回官方 AI 服务;如需继续用自己的服务商,请在「设置 → AI 服务器助手」重新填写。": "A legacy official-AI configuration (a retired address) was found; that address and its bundled credential were cleared and the app switched back to the official AI service. To keep using your own provider, fill it in again under “Settings → AI server assistant”.",
     "检测到一个旧版内部形状的 AI 凭据,已清除它(它不会被发往任何第三方地址)。": "A legacy internal-shaped AI credential was found and cleared (it is never sent to any third-party address).",
     "请求失败:": "Request failed: ",
     "需要你确认的操作": "An action needs your confirmation",
     "将依次执行 ": "Will run ",
-    "(每一步都会把真实结果回给 AI)。": " step(s) in order (the real result of each step is fed back to the AI).",
-    "其中包含不可撤销的操作,请确认后再执行。": "This includes an irreversible step — please confirm before running it.",
+    "，每一步的执行结果都会发送给 AI。": ". The result of each step is sent to the AI.",
+    "部分操作无法撤销，请核对后再执行。": "Some actions cannot be undone. Review them before continuing.",
     "同意并执行": "Agree and run",
     "建服方案": "Server plan",
     "同意并建服": "Agree and create the server",
@@ -18479,7 +18470,7 @@ private let kEnTable: [String: String] = [
     "这张卡里没有可执行的步骤,已忽略。": "This card has no runnable step; it was ignored.",
     "正在执行操作卡…": "Running the action card…",
     "以上是这次操作卡的真实执行结果。请据此给出结论:成功就简短总结,失败就说清哪一步失败、下一步该做什么;不要重复执行已经成功的步骤。": "The above is the real result of this action card. Draw a conclusion from it: if it succeeded, summarise briefly; if it failed, say which step failed and what to do next. Do not repeat steps that already succeeded.",
-    "AI 给了一张待确认的卡片,请点「同意并执行」。": "The AI produced a card awaiting confirmation — click “Agree and run”.",
+    "请核对下方操作，确认后执行。": "Review the proposed action and confirm it to proceed.",
     "操作「": "Action “",
     "」已全部执行完成。": "” completed successfully.",
     "」部分失败:": "” partially failed:",
@@ -18523,21 +18514,21 @@ private let kEnTable: [String: String] = [
     " 依赖库=": " libraries=",
     " 卷": " part(s)",
     " 卷,超过服务端上限 ": " parts, above the server limit of ",
-    " 卷;请增大单卷大小或缩小勾选范围。": " parts; increase the part size or narrow the selection.",
+    " 卷。请减少备份内容后重试。": " parts. Reduce the backup contents and try again.",
     " 卷。": " parts.",
     " 卷声明失败:": " part declaration failed: ",
     " 卷就绪": " parts ready",
     " 处": " places",
     " 字节": " bytes",
     " 字节)": " bytes)",
-    " 字节);这一卷不能续传,请放弃并重新上传。": " bytes); this part cannot be resumed — abandon and upload again.",
+    " 字节)。此分卷无法续传。": " bytes). This part cannot be resumed. ",
     " 字节,本次 ": " bytes, this attempt ",
-    " 字节,超过 256 MiB 硬上限);已中止,请检查服务端配置。": " bytes, above the 256 MiB hard limit); aborted — check the server configuration.",
+    " 字节，超过 256 MiB 上限）。上传已停止，请联系管理员检查配置。": " bytes, above the 256 MiB limit). Upload stopped. Ask your administrator to check the configuration.",
     " 字节,需要 ": " bytes, need ",
-    " 字节;请缩小勾选范围或改用「仅存档」模式后重试。": " bytes; narrow the selection or switch to saves-only mode and retry.",
+    " 字节。请在「自定义上传」中减少备份内容后重试。": " bytes. Reduce the contents under Custom upload and try again.",
     " 字节。": " bytes.",
-    " 字节不一致;这是客户端账目问题,请更新客户端后重试(或联系管理员)。": " bytes; this is a client bookkeeping problem — update the client and retry (or contact the administrator).",
-    " 字节与各分卷权威大小之和 ": " bytes does not match the sum of authoritative part sizes ",
+    " 字节不一致。请更新客户端后重试，或联系管理员。": " bytes. Update the app and retry, or contact the administrator. ",
+    " 字节与云端记录的分卷大小之和 ": " bytes differs from the total size of parts recorded on the server, ",
     " 字节超过服务端单文件上限 ": " bytes exceeds the server's single-file limit of ",
     " 插件=": " plugins=",
     " 服务器配置=": " server config=",
@@ -18551,183 +18542,183 @@ private let kEnTable: [String: String] = [
     " 类运行期文件": " kinds of runtime files",
     " 行)": ")",
     " 运行中数据=": " live data=",
-    " 页;已中止(不静默截断)": " pages; aborted (no silent truncation)",
+    " 页，已停止读取。": " pages. Reading stopped.",
     "(可用 ": " (available ",
     "(声明 ": " (declared ",
-    "(已取消,未处理的服务器没有上传)": " (cancelled; the remaining servers were not uploaded)",
-    "(无法读取打包结果)": " (could not read the archive)",
+    "。操作已取消，其余服务器未上传。": ". Cancelled. The remaining servers were not uploaded.",
+    "（无法读取备份文件）": " (could not read the backup file)",
     "(服务端 ": " (server ",
     "(服务端:": " (server: ",
     "(服务端未给出具体值)": " (the server did not give a value)",
-    "(未命名备份)": "(unnamed backup)",
+    "未命名备份": "Unnamed backup",
     "(第 ": " (line ",
-    ");半截文件已保留,可重试续传。": "); the partial file is kept so you can resume.",
+    ")。已保留未完成的下载，可重试续传。": "). The incomplete download was kept. Retry to resume.",
     ",上限 ": ", limit ",
     ",其它未完成上传已预留 ": ", other unfinished uploads reserved ",
     ",已用 ": ", used ",
-    ",服务端要求等 ": ", the server asks you to wait ",
+    "，服务端要求等待 ": ", the server requested a wait of ",
     ",期望 ": ", expected ",
     ",本次需要 ": ", this run needs ",
     ": 上传会话已在服务端失效(服务重启或超时)": ": the upload session is no longer valid on the server (service restart or timeout)",
-    ": 云端状态机拒绝了这次操作": ": the cloud state machine rejected this operation",
-    ": 分片之间有缺口(水位必须保持连续前缀)": ": there is a gap between parts (the watermark must stay a contiguous prefix)",
+    "：当前备份状态不允许此操作": ": this action is unavailable in the backup’s current state",
+    "：已上传的分片不连续": ": the uploaded chunks are not contiguous",
     ": 服务端存储空间不足": ": the server is low on storage",
     ";其中回收站占用 ": "; of which the recycle bin holds ",
     ";已中止(请稍后重试或联系管理员)。": "; aborted (try again later or contact the administrator).",
-    ";已删除半截文件,请重试。": "; the partial file was removed — try again.",
-    ";已经等过 ": "; already waited ",
-    ";最近一次失败: ": "; last failure: ",
-    ";正在等待后重试。": "; waiting before retrying.",
-    ";等待时间超过本次允许的上限,已中止(稍后重试即可,已传分片不会丢)。": "; the wait exceeds the allowed limit for this attempt, so it was aborted (retry later — uploaded parts are not lost).",
-    ";请从服务端 uploadedBytes 水位继续上传(点「继续上传」)。": "; resume from the server's uploadedBytes watermark (click \"Resume upload\").",
+    "。未完成的下载文件已删除，请重试。": ". The incomplete download was deleted. Try again.",
+    "，已等待 ": ", already waited ",
+    "。最近一次失败：": ". Most recent failure: ",
+    "，稍后自动重试。": ". Retrying automatically.",
+    "。等待超时，上传已停止。已上传的分片会保留，请稍后重试。": ". The wait timed out and the upload stopped. Uploaded chunks were kept. Try again later.",
+    "。请选择「继续上传」，从云端确认的位置续传。": ". Choose “Resume upload” to continue from the position confirmed by the server.",
     ";请先删除旧备份或清理未完成的备份后重试。": "; delete old backups or clean up unfinished ones, then retry.",
-    ";请刷新备份详情后重试;若这份备份已「就绪」说明它已经完成,不需要再传。": "; refresh the backup details and retry; if this backup is already \"ready\" it is complete and needs no further upload.",
-    ";请增大单卷大小(取消勾选「依赖库/版本/核心 jar」)后重试。": "; increase the part size (uncheck \"Libraries / Versions / Core jar\") and retry.",
-    ";请把这些分卷传完(或点「继续上传」)后再试整份完成。": "; finish those parts (or click \"Resume upload\") before completing the whole backup.",
-    ";请继续上传后重试(本地分片元数据已保留,下次从服务端水位续传)。": "; resume the upload and retry (the local part metadata is kept and the next attempt resumes from the server watermark).",
-    ";这一卷/这一份需要缩小勾选范围或拆成多卷:请取消勾选「依赖库/版本/核心 jar」,或改用「仅存档」模式后重试。": "; narrow the selection or split it into more parts: uncheck \"Libraries / Versions / Core jar\", or switch to saves-only mode and retry.",
-    "。已中止上传 —— 这些凭据不会被上传。请在该文件里清空这一项(或删掉该文件)后重新备份。": ". Upload aborted — these credentials will not be uploaded. Clear this field in that file (or delete the file) and back up again.",
+    "。请刷新备份状态后重试。已就绪的备份无需继续上传。": ". Refresh the backup status and retry. A backup marked ready needs no further upload.",
+    "。请减少备份内容，例如取消依赖库、版本文件或核心 JAR，再重试。": ". Reduce the backup contents, for example by excluding libraries, version files or the core JAR, then try again.",
+    "。请选择「继续上传」，上传剩余分卷后再试。": ". Choose “Resume upload” to finish the remaining parts, then try again.",
+    "。本机已保留续传记录，请选择「继续上传」。": ". The local resume record was kept. Choose “Resume upload” to continue.",
+    "。请减少备份内容，例如在「自定义上传」中取消依赖库、版本文件或核心 JAR，再重试。": ". Reduce the backup contents, for example by excluding libraries, version files or the core JAR under Custom upload, then try again.",
+    "。已中止上传，检测到的凭据不会被上传。请移除该项或从备份中排除该文件后重试。": ". Upload stopped. The detected credentials will not be uploaded. Remove the value or exclude the file from the backup before retrying.",
     "上传中": "Uploading",
     "下载失败:": "Download failed: ",
-    "下载的备份校验失败(sha256 与本地记录不一致);半截文件已删除,请重试。": "The downloaded backup failed verification (sha256 does not match the local record); the partial file was removed — try again.",
+    "下载文件的 SHA-256 校验值与本地记录不一致，已删除未完成的文件。请重新下载。": "The downloaded file’s SHA-256 checksum differs from the local record. The incomplete file was deleted. Download it again.",
     "下载的字节数与期望不一致(得到 ": "Downloaded size does not match the expected size (got ",
     "下载续传区间不被服务端接受(416)": "The server rejected the resume range (416)",
-    "下载落盘失败:": "Could not write the downloaded file: ",
+    "无法保存下载文件：": "Could not write the downloaded file: ",
     "不在当前": " is not on the ",
     "临时目录可用空间不足:需要约 ": "Not enough free space in the temp directory: about ",
-    "云备份结束:成功 ": "Cloud backup finished: succeeded ",
+    "备份结束，成功 ": "Backup finished. Successful: ",
     "云存档": "Cloud Save",
     "云存档备份内容:世界存档=": "Cloud-save contents: worlds=",
     "云存档服务器地址未配置": "Cloud-save server address is not configured",
     "云端剩余配额 ": "Cloud quota left: ",
     "云端备份": "Cloud backups",
-    "云端拒绝了这次完成;可稍后重试,或对该备份点「放弃并删除」后重新上传。": "The cloud rejected this completion; retry later, or click \"Abandon and delete\" for this backup and upload again.",
-    "云端还没有备份。": "There are no cloud backups yet.",
+    "云端未能确认备份完成。请稍后重试，或选择「放弃并删除」后重新上传。": "The server could not confirm that the backup is complete. Retry later, or choose “Abandon and delete” and upload it again.",
+    "暂无云端备份。": "No cloud backups yet.",
     "云端配额不足": "Cloud quota is not enough",
-    "依赖库(libraries/,体积大,可重新下载)": "Libraries (libraries/, large, re-downloadable)",
+    "依赖库（libraries/，体积较大，可重新下载）": "Libraries (libraries/, large files that can be downloaded again)",
     "关": "off",
-    "内部错误:Σ 分卷计划值 != 总量(已中止,未发任何上传请求)": "Internal error: sum of planned part sizes != total (aborted; no upload request was sent)",
-    "分卷没有落盘或者是空的": "The part file was not written, or is empty",
+    "备份分卷的大小总和与计划总量不一致，上传未开始。": "The total size of the backup parts differs from the planned size. Upload did not start.",
+    "未生成备份分卷，或分卷内容为空。": "The backup part is missing or empty.",
     "初始化上传失败:": "Could not start the upload: ",
     "初始化响应不是 JSON 对象": "The initiation response is not a JSON object",
-    "删除会立即释放我们自己的配额账本;123 云盘平台侧的容量要等你在 123 云盘客户端清空回收站后才真正释放。": "Deleting releases our own quota ledger immediately; the 123Pan platform capacity is only freed after you empty the recycle bin in the 123Pan client.",
+    "删除备份会立即释放云存档配额。要释放 123 云盘的空间，还需在其客户端清空回收站。": "Deleting a backup frees its Cloud Save quota immediately. To free storage in 123Pan, also empty the recycle bin in the 123Pan app.",
     "刷新列表": "Refresh list",
     "刷新用量": "Refresh usage",
     "单份上限 ": "per-backup limit ",
     "取消登录": "Cancel sign-in",
-    "名字长度 1..80 个字符,不能包含控制字符。": "The name must be 1 to 80 characters and contain no control characters.",
-    "名字长度必须在 1..80 个字符之间。": "The name must be 1 to 80 characters long.",
-    "在服务端已按另一个大小落过字节,这次声明的大小与它不同": " already has bytes on the server declared with a different size",
+    "备份名称须为 1 至 80 个字符，不能包含控制字符。": "Backup names must contain 1 to 80 characters and cannot include control characters.",
+    "备份名称须为 1 至 80 个字符。": "Backup names must contain 1 to 80 characters.",
+    "在云端记录的大小与本次声明不一致": " has a different recorded size on the server",
     "声明的总量 ": "Declared total ",
     "备份 id 非法。": "Invalid backup id.",
     "备份内容": "Backup contents",
     "备份列表分页超过 ": "The backup list exceeded ",
-    "备份列表响应不是 JSON 对象(不会清空本地历史)": "The backup list response is not a JSON object (the local history was left untouched)",
-    "备份列表响应缺少 items 数组(不会清空本地历史)": "The backup list response has no items array (the local history was left untouched)",
-    "备份已从云端删除,我们自己的配额账本已经释放。": "The backup was deleted from the cloud and our own quota ledger has been released.",
+    "备份列表响应格式无效，本地记录已保留。": "The backup list response has an invalid format. Local records were kept.",
+    "备份列表响应缺少 items 数组，本地记录已保留。": "The backup list response is missing the items array. Local records were kept.",
+    "云端备份已删除，占用的云存档配额已释放。": "The cloud backup was deleted. The Cloud Save quota it used is available again.",
     "备份文件不存在或者是空的:": "The backup file is missing or empty: ",
-    "备份文件没有落盘或者是空的:": "The backup file was not written, or is empty: ",
-    "存档(世界数据)": "Worlds (save data)",
-    "对应的域名上;请检查云存档的服务器地址设置(或让服务端把这条路径接上)。": " domain it belongs to; check the cloud-save server address setting (or have the server expose this path).",
-    "已在本地登出(服务端未确认,本地凭据已删除)。": "Signed out locally (the server did not confirm, but the local credential was deleted).",
+    "未生成备份文件，或文件内容为空：": "The backup file is missing or empty: ",
+    "世界存档": "World saves",
+    "对应的域名上。请联系管理员检查云存档的域名和路由配置。": " domain. Contact the administrator to check the Cloud Save domains and routing.",
+    "已清除本机登录凭据。服务端未确认退出。": "Local sign-in credentials were cleared. The server did not confirm sign-out.",
     "已用 ": "Used ",
-    "已登出云存档账号。": "Signed out of cloud save.",
-    "建不了临时目录:": "Could not create the temp directory: ",
+    "已退出云存档账号。": "Signed out of cloud save.",
+    "无法创建临时目录：": "Could not create the temporary folder: ",
     "开": "on",
-    "开始备份…": "Starting backup...",
+    "正在准备备份…": "Preparing backup…",
     "打开后备份可能不一致": " the backup may be inconsistent when this is on",
-    "找不到这台服务器的目录,无法备份。": "Could not find this server's directory, so it cannot be backed up.",
-    "把服务器存档备份到云端:登录后可查看云端备份、恢复、改名与删除,也可以立刻把选中的服务器打包上传。": "Back up your server worlds to the cloud: after signing in you can browse, restore, rename and delete cloud backups, and package the selected servers for upload right away.",
-    "按当前勾选没有任何文件需要备份(请检查勾选项或服务器目录)。": "Nothing to back up with the current selection (check the checkboxes or the server directory).",
+    "未找到服务器目录，无法备份。": "The server folder could not be found. Backup failed.",
+    "登录后可备份或恢复服务器存档，并管理已有备份。": "Sign in to back up or restore server data and manage existing backups.",
+    "当前范围内没有可备份的文件。请检查备份设置和服务器目录。": "No files match the current backup selection. Check the backup settings and server folder.",
     "排除 ": "excluding ",
     "提示:备份内容按下面的勾选收集;不会包含日志 / 崩溃报告等运行期文件。": "Note: the archive is collected according to the checkboxes below; logs, crash reports and other runtime files are not included.",
-    "插件(plugins/)": "Plugins (plugins/)",
+    "插件（plugins/）": "Plugins (plugins/)",
     "收尾失败:": "Could not finish the upload: ",
     "改名": "Rename",
-    "改名落盘失败:": "Could not move the file into place: ",
+    "无法重命名文件：": "Could not rename the file: ",
     "整份": "The whole backup",
     "无法读取服务端容量能力,已中止": "Could not read the server's capability limits; aborted",
     "最多 ": "at most ",
     "服务器: ": "Server: ",
-    "服务器配置(config/)": "Server config (config/)",
+    "服务器配置（config/）": "Server config (config/)",
     "服务端允许:": "The server allows: ",
-    "服务端在限流(429)": "The server is rate limiting (429)",
+    "请求过于频繁（HTTP 429）": "Too many requests (HTTP 429)",
     "服务端容量信息不是 JSON 对象": "The server capability response is not a JSON object",
     "服务端报告收尾失败": "The server reported that the completion failed",
     "服务端未给出任何容量上限": "The server reported no capacity limits at all",
-    "服务端未配置单卷上限,拒绝在未知上限下接收数据;请联系服务端管理员(这是配置问题,不是你的备份太大)。": "The server has no per-part limit configured and refuses to accept data with an unknown limit; contact the server administrator (this is a configuration problem, not an oversized backup).",
-    "服务端给出的分片大小是荒谬值(": "The server reported an absurd slice size (",
+    "服务端未配置分卷大小上限。请联系管理员后重试。": "The server has no part size limit configured. Contact the administrator before retrying.",
+    "服务端返回的分片大小无效（": "The server returned an invalid chunk size (",
     "服务端返回了非法的备份 id": "The server returned an invalid backup id",
     "未登录云存档账号": "Not signed in to cloud save",
-    "未登录或登录已失效,请先登录云存档账号。": "Not signed in, or the sign-in is no longer valid; sign in to cloud save first.",
-    "本地云备份清单写不进去": "Could not write the local cloud-backup index",
-    "本机清单的服务端卷数与云端记录不一致,不能假装续传。": "The local manifest's part count does not match the cloud record; refusing to pretend it can resume.",
-    "本次备份已整份放弃(已中止上传)。本机的分卷临时文件与续传清单已清除;但云端那次上传记录的删除没有成功,请在备份列表里对它点「放弃并删除」以释放配额。": "This backup was abandoned (upload aborted). The local part temp files and resume manifest were cleared, but deleting the upload record in the cloud did not succeed — click \"Abandon and delete\" for it in the backup list to release the quota.",
-    "本次备份已整份放弃:已上传的分卷与这次上传记录在云端已一并删除,本机的分卷临时文件与续传清单也已清除。": "This backup was abandoned: the uploaded parts and this upload record were deleted from the cloud, and the local part temp files and resume manifest were cleared.",
-    "某个分片的 sha256 与请求头声明不一致(客户端算错或传输被改);已中止本次上传,本地分片元数据保留,可重试。": "A part's sha256 does not match the value declared in the header (miscalculated locally or altered in transit); the upload was aborted, local part metadata is kept and you may retry.",
-    "校验与云端按实际收到字节算出的不一致": " checksum does not match what the cloud computed from the bytes it actually received",
+    "请先登录云存档账号。": "Sign in to Cloud Save to continue.",
+    "无法保存本地备份清单": "Could not write the local cloud-backup index",
+    "本机清单与云端记录的分卷数不一致，无法续传。": "The local manifest and the cloud record have different part counts. The upload cannot resume.",
+    "备份已取消，本机临时分卷和续传清单已清除。云端上传记录删除失败，请在备份列表中选择「放弃并删除」以释放配额。": "Backup cancelled. Local temporary parts and the resume manifest were cleared. The cloud upload record could not be deleted. Choose “Abandon and delete” in the backup list to free its quota.",
+    "已取消整份备份。云端上传记录和已上传分卷已删除，本机临时分卷和续传清单已清除。": "Backup cancelled. The cloud upload record and uploaded parts were deleted. Local temporary parts and the resume manifest were cleared.",
+    "分片的 SHA-256 校验值与请求头不一致，上传已停止。续传记录已保留，可重试。": "The chunk’s SHA-256 checksum differs from the request header. Upload stopped. Its resume record was kept so you can retry.",
+    "校验失败，云端数据与本地记录不一致": " failed verification. The cloud data differs from the local record",
     "校验中": "Verifying",
-    "校验失败:读不出下载的文件": "Verification failed: the downloaded file is unreadable",
-    "核心 jar(server.jar 本体,可重新下载)": "Core jar (server.jar itself, re-downloadable)",
+    "无法读取下载文件，校验失败。": "Verification failed: the downloaded file is unreadable",
+    "核心 JAR（server.jar，可重新下载）": "Core JAR (server.jar, can be downloaded again)",
     "检测到敏感内容:": "Sensitive content detected: ",
-    "模组(mods/)": "Mods (mods/)",
+    "模组（mods/）": "Mods (mods/)",
     "正在上传到云端…": "Uploading to the cloud...",
     "正在从云端下载…": "Downloading from the cloud...",
     "正在准备…": "Preparing...",
-    "正在压缩打包…": "Compressing and packaging...",
-    "正在取消:当前分片结束后停止。": "Cancelling: it stops after the current slice.",
+    "正在压缩备份文件…": "Compressing backup files…",
+    "正在取消，当前分片完成后将停止上传。": "Cancelling. Upload will stop after the current chunk finishes.",
     "正在收集要备份的文件…": "Collecting files to back up...",
     "正在等待服务端校验…": "Waiting for the server to verify...",
-    "正在等待服务端重试…": "Waiting to retry with the server...",
+    "正在等待重试…": "Waiting to retry…",
     "正在解压备份包…": "Extracting the backup archive...",
     "正在计算校验值…": "Computing checksums...",
     "正在读取云端备份…": "Reading cloud backups...",
     "正在读取云端用量…": "Reading cloud usage...",
-    "浏览器登录失败: ": "Browser sign-in failed: ",
-    "浏览器登录未完成:": "Browser sign-in was not completed: ",
-    "版本文件(versions/,体积大,可重新下载)": "Version files (versions/, large, re-downloadable)",
+    "浏览器登录失败：": "Browser sign-in failed: ",
+    "浏览器登录未完成：": "Browser sign-in was not completed: ",
+    "版本文件（versions/，体积较大，可重新下载）": "Version files (versions/, large files that can be downloaded again)",
     "用户取消": "Cancelled by the user",
-    "登出": "Sign out",
+
     "登录会在系统浏览器里完成,请在那里输入手机号与短信验证码。": "Sign-in happens in your system browser — enter your phone number and the SMS code there.",
-    "登录已在服务端失效(可能已在别处登出),请重新登录。": "The sign-in is no longer valid on the server (you may have signed out elsewhere); sign in again.",
-    "登录已过期,请重新登录云存档账号。": "Your sign-in has expired; sign in to cloud save again.",
-    "的某个区间在云端已用别的字节落盘 —— 同一区间不能覆盖(通常是因为本地内容在上次上传后变过,重打包后同一区间的字节不同)。": " has a range already written with different bytes in the cloud — the same range cannot be overwritten (usually because the local content changed after the previous upload).",
+    "登录会话已失效，请重新登录。": "Your session is no longer valid. Sign in again.",
+    "登录已过期，请重新登录云存档账号。": "Your session has expired. Sign in to Cloud Save again.",
+    "的部分数据与云端已接收的内容不一致。": " contains data that differs from the bytes the server already received. ",
     "立即上传": "Upload now",
     "网络请求失败:": "Network request failed: ",
     "网络错误": "Network error",
     "计算校验值失败": "Failed to compute checksums",
     "计算校验值失败(文件读不出来):": "Failed to compute checksums (file unreadable): ",
     "该卷": "This part",
-    "请先勾选至少一个要备份的服务器。": "Select at least one server to back up.",
-    "请先在上面的「账号」区登录,再上传到云端。": "Sign in in the \"Account\" section above before uploading to the cloud.",
+    "请至少选择一台服务器。": "Select at least one server.",
+    "请在「账号」中登录后再上传备份。": "Sign in under Account before uploading a backup.",
     "请先登录云存档账号,再继续上传。": "Sign in to cloud save before resuming the upload.",
-    "请在备份列表里对这份备份点「放弃并删除」,然后重新上传(云端已落的区间不可覆盖,继续重传同一个区间只会重复被拒)。": "Click \"Abandon and delete\" for this backup in the list, then upload again (ranges already written in the cloud cannot be overwritten; retrying the same range will be rejected again).",
+    "云端已接收的数据无法覆盖。请在备份列表中选择「放弃并删除」，然后重新上传。": "Data already received by the server cannot be overwritten. Choose “Abandon and delete” in the backup list, then start a new upload.",
     "请求体构造失败。": "Failed to build the request body.",
-    "读不了服务器目录:": "Could not read the server directory: ",
-    "读不到服务端这次上传的状态,不能假装续传。": "Could not read this upload's state from the server; refusing to pretend it can resume.",
+    "无法读取服务器目录：": "Could not read the server folder: ",
+    "无法读取云端上传进度，暂时无法续传。": "Could not read the upload progress from the server. The upload cannot resume yet.",
     "读分片失败(文件打不开):": "Could not read the slice (file would not open): ",
     "读分片失败(读到的字节数与计划不一致)": "Could not read the slice (bytes read do not match the plan)",
-    "读取云端用量失败: ": "Could not read cloud usage: ",
+    "无法读取云端用量：": "Could not read cloud usage: ",
     "账号": "Account",
     "超过单卷上限 ": " exceeds the per-part limit ",
-    "超过服务端单文件上限;请缩小勾选范围或改用「仅存档」模式后重试。": " exceeds the server's single-file limit; narrow the selection or switch to saves-only mode and retry.",
-    "运行中的数据(打开后备份可能不一致)": "Live data (the backup may be inconsistent when this is on)",
+    "超过服务端单文件大小上限。请在「自定义上传」中减少备份内容后重试。": " exceeds the server’s file size limit. Reduce the contents under Custom upload and try again.",
+    "运行中的数据（可能导致备份不一致）": "Live server data (may produce an inconsistent backup)",
     "还有分卷未完成": " still has unfinished parts",
-    "还没传完": " is not fully uploaded yet",
-    "还没有服务器。": "There are no servers yet.",
-    "还没有登录。登录会在系统浏览器里完成,请在那里输入手机号与短信验证码。": "Not signed in yet. Sign-in happens in your system browser — enter your phone number and the SMS code there.",
-    "这一步没有写入任何数据;可稍后重试,或联系服务端管理员核对上限配置。": "Nothing was written by this step; retry later or contact the server administrator to check the limit settings.",
+    "尚未上传完成": " is not fully uploaded yet",
+    "暂无服务器。": "No servers yet.",
+    "请在系统浏览器中使用手机号和短信验证码登录。": "Sign in using your phone number and SMS verification code in your default browser.",
+    "未写入任何数据。请稍后重试，或联系管理员核对大小上限。": "No data was written. Try again later or contact the administrator to check the size limit.",
     "这份备份": "This backup",
     "这份备份 ": "This backup of ",
-    "这份备份是多分卷的,不能整份下载(服务端会回 409):请逐卷下载。": "This backup is split into several parts and cannot be downloaded as a whole (the server answers 409); download it part by part.",
+    "此备份包含多个分卷，请逐卷下载。": "This is a multipart backup. Download each part separately.",
     "这份备份超过服务端单份上限 ": "This backup exceeds the server's per-backup limit of ",
-    "这台设备没有这次上传的分卷清单,无法续传;可放弃并删除后重新备份。": "This device has no part manifest for that upload, so it cannot resume; abandon and delete it, then back up again.",
-    "选择要备份的服务器(可多选)": "Choose the servers to back up (multiple allowed)",
+    "本机缺少此次上传的分卷清单。请选择「放弃并删除」后重新备份。": "This Mac has no part manifest for the upload. Choose “Abandon and delete”, then start a new backup.",
+    "选择要备份的服务器（可多选）": "Select servers to back up",
     "配置错误:": "Configuration error: ",
     "重命名云端备份": "Rename cloud backup",
     "重命名失败: ": "Rename failed: ",
     "鉴权失败:": "Authentication failed: ",
-    "需要拆成更多分卷,超过服务端上限": "needs more parts than the server allows",
+    "所需分卷数超过服务端上限": "needs more parts than the server allows",
     "非法备份 id": "Invalid backup id",
 
     // ---- 云存档 STAGE 2(每服务器选择 / 清单 / 两阶段恢复 / 调度器 / 设置页云存档分节)----
@@ -18736,25 +18727,25 @@ private let kEnTable: [String: String] = [
     "已恢复到服务器: ": "Restored to server: ",
     "恢复失败": "Restore failed",
     "已取消恢复,没有写入任何文件。": "Restore cancelled — no file was written.",
-    "已把这套预设套用到 ": "Applied this preset to ",
+    "预设已应用到 ": "Applied this preset to ",
     " 台服务器。": " server(s).",
     // 审计项 4:预设套用的结果不能再只有"套用到 0 台"这一种说法(幂等/失败/没勾选各自说清)
-    " 台服务器本来就是这样,无需改动。": " server(s) were already configured this way — nothing to change.",
+    " 台服务器已使用此预设。": " server(s) already use this preset.",
     " 台服务器 · ": " server(s) · ",
-    " 台本来就是这样,无需改动。": " server(s) already matched — nothing to change.",
-    "还没有勾选服务器:请先在上面勾选要套用这套预设的服务器。":
-        "No server is selected yet — tick the servers this preset should apply to above.",
+    " 台已使用此预设。": " already use this preset.",
+    "请选择要应用预设的服务器。":
+        "Select the servers to apply this preset to.",
     "有 ": "Could not write ",
-    " 台没写成: ": " server(s): ",
+    " 台服务器未能保存设置：": " server(s) could not save their settings: ",
     "台服务器": " server(s)",
     " · 已写入 ": " · wrote ",
     // 审计项 8:清空对话要先确认(删的是本机全部聊天记录,不可撤销)
-    "清空对话?": "Clear the chat?",
-    "清空(不可撤销)": "Clear (cannot be undone)",
-    "这会删掉本机保存的全部聊天记录(共 ": "This deletes every chat record saved on this Mac (",
-    " 条),删掉就找不回来了。": " messages) and cannot be recovered.",
+    "清空对话？": "Clear this conversation?",
+    "清空聊天记录": "Clear chat history",
+    "将删除此 Mac 上保存的全部聊天记录，共 ": "This will delete all chat history saved on this Mac. Messages to delete: ",
+    " 条。此操作无法撤销。": ". This cannot be undone.",
     // 审计项 6:模组页首屏的加载/失败状态
-    "没有取到资源列表": "Could not fetch the resource list",
+    "无法获取资源列表": "Could not retrieve the resource list",
     "正在从 ": "Fetching the latest resource list from ",
     "MCIM 镜像": "the MCIM mirror",
     "Modrinth 直连": "Modrinth directly",
@@ -18768,19 +18759,19 @@ private let kEnTable: [String: String] = [
     "刷新失败": "Refresh failed",
     "个核心": "cores",
     // 审计项 5:新手模式跳下载中心的显式交接
-    "新手模式:选一个核心点「下载」": "Beginner mode: pick a core and press “Download”",
-    "下完会自动回到新建服务器页,进入简易模式:核心路径与 Java 都替你填好,你只需要起个名字。":
-        "When it finishes you come back to the new-server page in simple mode: the core path and Java are filled in for you — you only need a name.",
+    "简易配置：选择核心后点击「下载」": "Guided setup: select a server core, then choose “Download”.",
+    "下载完成后将返回「新建服务器」，并自动填写核心路径和 Java。输入服务器名称即可继续。":
+        "After the download, you will return to New Server with the core path and Java selection filled in. Enter a server name to continue.",
     "返回新建服务器": "Back to new server",
     "上次运行: ": "Last run: ",
-    "(还没有运行过)": "(never run yet)",
+    "尚未运行": "Never run",
     "下次运行: ": "Next run: ",
-    "(未启用)": "(disabled)",
+    "未启用": "Disabled",
     "核心文件补齐": "Finish the core files",
-    "去补齐核心文件": "Go finish the core files",
-    "重新扫描(补齐后这条会自动消失)": "Rescan (this line disappears once they are complete)",
-    "这条入口本身不下载任何东西;补齐动作要你点按钮才会开始。": "This entry downloads nothing by itself; the catch-up starts only when you press the button.",
-    "恢复前请过一眼": "Please review before restoring",
+    "打开服务器管理": "Open Server Management",
+    "检查核心文件": "Check core files",
+    "在「服务器管理」中安装或修复核心后，可返回此处检查。": "After installing or repairing the server core in Server Management, check the files here.",
+    "确认恢复内容": "Review restore settings",
     "恢复会把云端备份合并进目标服务器的目录:同名文件会被覆盖,目标目录里已有的其它文件不会被删除。": "Restoring merges the cloud backup into the target server's directory: files with the same name are overwritten, and other files already in the target are not deleted.",
     "备份: ": "Backup: ",
     " 卷 · ": " part(s) · ",
@@ -18788,125 +18779,125 @@ private let kEnTable: [String: String] = [
     "全部按建议值确认": "Confirm all with the suggested values",
     "开始恢复": "Start restoring",
     "恢复": "Restore",
-    "把这套预设套用到所选服务器": "Apply this preset to the selected servers",
-    "每台服务器的实际内容以卡片上的「备份内容…」为准,自动备份也按那一份跑。": "Each server's actual contents follow its own \"Backup contents...\"; automatic backups use that same set.",
-    "上传到云": "Upload to cloud",
-    "正在上传到云端…(可在任务中心查看进度)": "Uploading to the cloud... (progress is in Tasks)",
+    "将预设应用到所选服务器": "Apply preset to selected servers",
+    "自定义上传和自动备份均使用各服务器的「备份内容」设置。": "Custom uploads and automatic backups use each server’s Backup contents settings.",
+    "上传到云存档": "Upload to Cloud Save",
+
     "已上传到云存档。": "Uploaded to cloud save.",
     "上传失败: ": "Upload failed: ",
-    "包内已有一个同名文件,清单不能静默覆盖它:": "The archive already contains a file with this name; the manifest will not overwrite it silently: ",
-    "清单写不进临时目录": "Could not write the manifest into the temp directory",
-    "清单没能加进包(打包工具起不来)": "Could not add the manifest to the archive (the archiver would not start)",
-    "清单没能加进包(打包退出码 ": "Could not add the manifest to the archive (archiver exit code ",
-    "这个备份里没有核心文件:": "This backup has no core files: ",
-    ";恢复出来的服务器现在还不能直接启动。": "; the restored server cannot start yet.",
-    "交给「服务器安装 / 修复」流程补齐(需要你点一下才会开始,它不会自己下载)。": "Hand it to the server install / repair flow (it starts only when you press the button and never downloads by itself).",
-    "这个包里没有清单,无法核对归属(只能按名字恢复)。": "This archive has no manifest, so ownership cannot be checked (restore by name only).",
+    "备份中已有与清单同名的文件：": "The backup already contains a file with the same name as its manifest: ",
+    "无法将备份清单写入临时目录": "Could not write the manifest into the temp directory",
+    "归档工具未能启动，无法将清单写入备份": "Could not add the manifest to the archive (the archiver would not start)",
+    "无法将清单写入备份（归档工具退出码 ": "Could not add the manifest to the archive (archiver exit code ",
+    "备份缺少核心文件：": "Core files missing from the backup: ",
+    "。安装核心前无法启动服务器。": ". Install the core before starting the server.",
+    "请在「服务器安装／修复」中安装缺少的核心文件。": "Install the missing core files using the server install or repair action.",
+    "备份缺少清单，无法核对来源，只能按服务器名称恢复。": "The backup has no manifest. Its source cannot be verified and restoration can only match by server name.",
     "归属核对通过(server_id 一致)。": "Ownership check passed (server_id matches).",
     "归属核对通过(server_id 在本机存在,只是目录名不同)。": "Ownership check passed (that server_id exists on this machine under a different directory name).",
-    "目标服务器的 server_id 与备份里的不一致 ⇒ 请你确认要不要把这份备份恢复进去。": "The target server's server_id differs from the one in the backup — please confirm whether to restore into it.",
-    "这台服务器本机还没有(备份带 server_id)。": "This machine does not have that server yet (the backup carries a server_id).",
-    "备份没有登记 server_id,按名字核对(一致)。": "The backup has no registered server_id, so it was matched by name (they match).",
+    "目标服务器与备份的服务器 ID 不一致。请确认恢复目标。": "The target server ID differs from the backup’s ID. Confirm the restore target.",
+    "备份包含服务器 ID，本机尚未登记对应服务器。": "The backup includes a server ID that is not registered on this Mac.",
+    "备份未记录服务器 ID，已按名称匹配目标服务器。": "The backup contains no server ID. The target server was matched by name.",
     "备份来自「": "The backup comes from \"",
-    "」,与你选的目标不是同一个名字 ⇒ 请你确认。": "\", which is not the name you picked — please confirm.",
-    "这个包没有可用的归属信息。": "This archive has no usable ownership information.",
-    "恢复前请过一眼下面几项:": "Please go through these before restoring:",
+    "」，与目标服务器名称不同。请确认恢复目标。": "”, which differs from the target server name. Confirm the restore target.",
+    "备份缺少来源信息。": "The backup contains no source information.",
+    "恢复前请核对以下内容：": "Review the following items before restoring:",
     "目标服务器": "Target server",
-    "本机还没有这台服务器时": "When this machine does not have the server yet",
-    "建立目录并登记": "Create the directory and register it",
-    "已存在,只合并文件": "It exists — merge files only",
-    "世界目录(level-name)": "World directory (level-name)",
-    "包内已带上": "included in the archive",
-    "缺:": "missing:",
-    "目标目录里已经有东西": "The target directory already has content",
-    "按覆盖合并": "Merge by overwriting",
-    "按覆盖合并(不会删除目标里其它文件)": "Merge by overwriting (other files in the target are not deleted)",
-    "覆盖(不会删除目标里其它文件)": "Overwrite (other files in the target are not deleted)",
-    "目标里已有、包里没有的文件": "Files in the target that are not in the archive",
+    "目标服务器状态": "Target server status",
+    "创建目录并登记服务器": "Create folder and register server",
+    "已存在，仅合并文件": "Already exists. Merge files only.",
+    "世界目录（level-name）": "World folder (level-name)",
+    "备份已包含": "Included in backup",
+    "缺少：": "Missing: ",
+    "目标目录已有内容": "The target folder contains files",
+    "合并并覆盖同名文件": "Merge and overwrite matching files",
+    "合并并覆盖同名文件，保留其余文件": "Merge and overwrite matching files. Keep other files.",
+    "覆盖同名文件，保留其余文件": "Overwrite matching files. Keep other files.",
+    "仅存在于目标目录的文件": "Files found only in the target folder",
     "保留": "keep",
     "保留 ": "keep ",
-    "本次会写入": "This run writes",
+    "将写入": "Files to write",
     "覆盖 ": "overwrite ",
     " · 新增 ": " · new ",
-    "归属提示": "Ownership note",
-    "包内清单读不出来:": "Could not read the manifest inside the archive: ",
-    "包内清单与包内条目对不上": "The manifest inside the archive does not match its entries",
+    "备份来源": "Backup source",
+    "无法读取备份清单：": "Could not read the backup manifest: ",
+    "备份清单与压缩包内容不一致": "The backup manifest and archive contents do not match",
     " · 目标里另有 ": " · the target has another ",
     " 个文件会保留": " file(s) that will be kept",
-    "阶段一:只读 —— 目标目录一个字节都没动。": "Phase 1 is read-only — not a single byte of the target directory was touched.",
+    "预览完成，目标目录尚未修改。": "Preview complete. The target folder has not been modified.",
     "包内清单:": "Manifest inside the archive: ",
-    " 条,runtime 排除 ": " entries, runtime exclusions: ",
+    " 条，已排除的运行时条目：": " entries, runtime exclusions: ",
     "归属:": "Ownership: ",
-    "归属需要你确认:": "Ownership needs your confirmation: ",
-    "已落地的文件绝不回滚(失败也不会把你已经有的东西删掉)。": "Files that were applied are never rolled back (a failure will not delete what you already had).",
+    "请确认备份来源：": "Confirm the backup source: ",
+    "恢复中断时，已写入的文件会保留。": "If the restore is interrupted, files already written are kept.",
     "还有 ": "There are still ",
-    " 项没有确认,已中止(不会写入任何文件)。": " items not confirmed; aborted (no file was written).",
-    "归属需要你确认后才能恢复。": "Ownership must be confirmed before restoring.",
-    "目标服务器目录里已经有东西,需要你确认「按覆盖合并」后才能恢复(不会静默覆盖)。": "The target server directory already has content; confirm \"merge by overwriting\" before restoring (nothing is overwritten silently).",
-    "阶段一的下载物已不在,请重新开始恢复。": "The downloads from phase 1 are gone; please start the restore again.",
-    "顺序铁律:先 createServer,再落地文件。": "Ordering rule: createServer first, then apply files.",
+    " 项待确认。恢复已停止，未写入文件。": " items need confirmation. Restore stopped. No files were written.",
+    "请确认备份来源后再恢复。": "Confirm the backup source before restoring.",
+    "目标目录已有文件。请确认合并并覆盖同名文件后再恢复。": "The target folder contains files. Confirm that you want to merge and overwrite matching files before restoring.",
+    "恢复所需的临时文件已丢失，请重新开始恢复。": "The temporary restore files are missing. Start the restore again.",
+    "恢复顺序：先登记服务器，再写入文件。": "Restore order: register the server, then write the files.",
     "登记服务器失败:": "Could not register the server: ",
     "显式登记:已用 createServer 写入登记表(不是「用完就好」)。": "Explicit registration: createServer wrote it into the registry (not a throwaway).",
-    "顺序铁律:目标已存在,直接进入合并。": "Ordering rule: the target already exists, so we go straight to merging.",
+    "恢复顺序：目标已存在，直接合并文件。": "Restore order: the target exists. Merge files directly.",
     "显式登记:目标本来就在登记表里。": "Explicit registration: the target was already in the registry.",
     "包读不出来(条目为空):": "Could not read the archive (no entries): ",
-    "包内条目读不出来:": "Could not read an entry from the archive: ",
+    "无法读取备份文件：": "Could not read an entry from the archive: ",
     "写文件失败:": "Could not write the file: ",
     "已写入 ": "Wrote ",
-    " 个文件(只覆盖同名文件,没有删除任何东西)": " file(s) (overwriting same-name files only, deleting nothing)",
-    "已把这台服务器的「备份内容」写回配置。": "Wrote this server's \"backup contents\" back into its config.",
-    "这台服务器的「备份内容」本来就是这样,没有改动。": "This server's \"backup contents\" were already like this; nothing changed.",
+    " 个文件，仅覆盖同名文件，保留其余文件。": " file(s). Only matching files were overwritten. Other files were kept.",
+    "已保存该服务器的备份内容设置。": "Backup contents settings were saved for this server.",
+    "该服务器的备份内容设置未变更。": "This server’s backup contents settings were unchanged.",
     "启动前检查通过。": "Pre-start check passed.",
     "非法备份 id / 分卷号": "Invalid backup id / part number",
     "自动备份": "Automatic backup",
-    "按下面的日程在后台自动备份": "Back up in the background on the schedule below",
-    "备份内容与云端备份列表在「云存档」页。": "The backup contents and the cloud backup list live on the Cloud Save page.",
-    "每日时间(HH:MM)": "Daily time (HH:MM)",
-    "例如 04:00;写过别的格式这次改动不会保存。": "For example 04:00; anything else is not saved this time.",
-    "间隔分钟(0 = 只按每日时间)": "Interval in minutes (0 = daily time only)",
-    "填了间隔就按间隔跑,每日时间不再生效。": "With an interval set, backups follow the interval and the daily time no longer applies.",
-    "保留份数(0 = 不自动清理)": "Backups to keep (0 = no automatic cleanup)",
-    "超出份数时自动删掉最旧的。": "The oldest ones are deleted automatically once you go over.",
-    "参与服务器": "Servers to include",
-    "一个都不勾 = 全部服务器。": "None selected means all servers.",
+    "启用自动备份": "Enable automatic backups",
+    "可在「云存档」中查看备份内容和云端备份。": "See Cloud Save for backup contents and cloud backups.",
+    "每日备份时间": "Daily backup time",
+    "使用 24 小时制，例如 04:00。": "Use 24-hour time, for example 04:00.",
+    "备份间隔（分钟）": "Backup interval (minutes)",
+    "设为 0 时按每日时间备份，大于 0 时按间隔备份。": "Set to 0 to use the daily time. Set a positive interval to back up at that frequency instead.",
+    "保留备份数": "Backups to keep",
+    "超过上限时自动删除最早的备份。设为 0 可关闭自动清理。": "The oldest backups are deleted when the limit is exceeded. Set to 0 to turn off automatic cleanup.",
+    "备份服务器": "Servers to include",
+    "未选择时备份全部服务器。": "If no servers are selected, all servers are backed up.",
     "刷新状态": "Refresh status",
-    "备份内容按每台服务器卡片上那一份;缺省用推荐值。": "Backup contents follow each server's own card; the recommended values are used by default.",
-    "每日时间要写成 HH:MM(例如 04:00);这次改动没有保存。": "The daily time must be written as HH:MM (for example 04:00); this change was not saved.",
-    "登录后才能上传到云存档:请先到「云存档」页登录。": "You need to sign in before uploading to cloud save: sign in on the Cloud Save page first.",
+    "自动备份使用各服务器的「备份内容」设置，未配置时使用推荐设置。": "Automatic backups use each server’s Backup contents settings, or the recommended settings if none are configured.",
+    "每日备份时间须使用 HH:MM 格式，例如 04:00。设置未保存。": "Use HH:MM for the daily backup time, for example 04:00. Settings were not saved.",
+    "请先在「云存档」中登录后再上传。": "Sign in on the Cloud Save page before uploading.",
     // ---- 第 6 轮 H1(b):两个数字框的取值说明(桌面端的 parseCloudInt 是**静默**夹/取默认值,
     //      mac 端把"没保存"与"夹到多少"都如实说出来 ⇒ 这五句在桌面端没有对应词条,
     //      英文在这里自写,风格对齐上面那条 invalidTime 的桌面端译文。)----
-    "间隔分钟只能是 0~1440 的整数;这次改动没有保存。": "The interval must be a whole number from 0 to 1440; this change was not saved.",
-    "保留份数只能是 0~1000 的整数;这次改动没有保存。": "Backups to keep must be a whole number from 0 to 1000; this change was not saved.",
-    "间隔分钟最大 1440,已按 1440 保存。": "The interval is capped at 1440 minutes; it was saved as 1440.",
-    "保留份数最大 1000,已按 1000 保存。": "Backups to keep are capped at 1000; it was saved as 1000.",
-    "间隔分钟与保留份数都超过了上限,已按各自的最大值保存。": "Both the interval and the backups to keep were over their limits; each was saved at its maximum.",
+    "请输入 0 至 1440 的整数作为备份间隔。设置未保存。": "Enter a whole number from 0 to 1440 for the backup interval. Settings were not saved.",
+    "保留份数须为 0 至 1000 的整数。设置未保存。": "Enter a whole number from 0 to 1000 for backups to keep. Settings were not saved.",
+    "备份间隔已按上限 1440 分钟保存。": "The backup interval was saved at the maximum of 1440 minutes.",
+    "保留份数已按上限 1000 份保存。": "The retention limit was saved at the maximum of 1000 backups.",
+    "备份间隔和保留份数已分别按上限 1440 分钟和 1000 份保存。": "The interval and retention limit were saved at their maximums of 1440 minutes and 1000 backups.",
 
     // ---- 云存档 STAGE 3(审计 H5:这条 L() 文案原先漏收,英文界面回落中文)----
-    "包内清单构造失败(含敏感形状或序列化失败),已中止": "Could not build the manifest inside the archive (it contained sensitive shapes, or serialization failed); aborted",
+    "无法生成备份清单。请检查清单是否包含敏感信息或格式错误。": "Could not generate the backup manifest. Check it for sensitive data or formatting errors.",
 
     // ---- 云存档 STAGE 4(H7b 服务器名校验 / H7 归档读不出来的诚实文案 / H3b 续传按钮)----
-    "打包结果读不出来(归档工具/编码问题),已中止上传;这不是凭据问题。": "The packaged archive cannot be read (archiver or encoding problem); the upload was aborted. This is not a credential problem.",
-    "打包结果读不出来(归档工具起不来),已中止上传;这不是凭据问题。": "The packaged archive cannot be read (the archiver would not start); the upload was aborted. This is not a credential problem.",
-    "包内某个条目读不出来,已中止上传;这不是凭据问题。": "An entry inside the archive cannot be read; the upload was aborted. This is not a credential problem.",
-    "本机清单里没有打包输入(这份 meta 是旧版写的),不能假装续传。": "The local manifest has no packing inputs (this metadata was written by an older version), so the upload cannot be resumed.",
-    "继续上传完成。": "The upload was continued to completion.",
+    "归档工具无法读取备份，上传已停止。请检查压缩包格式和文件名编码。": "The archive tool could not read the backup. Upload stopped. Check the archive format and filename encoding.",
+    "归档工具未能启动，无法检查备份内容，上传已停止。": "The archive tool could not start, so the backup contents could not be checked. Upload stopped.",
+    "无法读取备份中的条目，上传已停止。": "An entry in the backup could not be read. Upload stopped.",
+    "旧版续传记录缺少打包所需的文件清单，无法续传。": "The older resume record is missing the list of files to package. The upload cannot resume.",
+    "续传完成。": "Upload resumed and completed.",
     "无法续传: ": "Cannot resume: ",
     "继续上传失败: ": "Failed to continue the upload: ",
-    "已放弃这个未完成的备份,已上传的分卷不会保留;我们自己的配额账本已释放。": "This unfinished backup was abandoned; the uploaded parts are not kept and our own quota ledger has been freed.",
+    "未完成的备份及已上传分卷已删除，占用的云存档配额已释放。": "The unfinished backup and its uploaded parts were deleted. The Cloud Save quota they used is available again.",
     "继续上传": "Continue upload",
     "放弃并删除": "Abandon and delete",
     "包内含不安全路径的条目: ": "The archive contains entries with unsafe paths: ",
     "服务器名不合法: ": "Invalid server name: ",
-    ";已中止恢复(没有写入任何文件)。": "; the restore was aborted (no file was written).",
-    "压缩包读不出来(归档工具/编码问题),已中止恢复;这不是路径或凭据问题。": "The archive cannot be read (archiver or encoding problem); the restore was aborted. This is not a path or credential problem.",
-    ";已中止恢复(不会写入任何文件)。": "; the restore was aborted (nothing will be written).",
+    "。恢复已停止，没有写入任何文件。": ". Restore stopped. No files were written.",
+    "归档工具无法读取备份，请检查压缩包格式和文件名编码。恢复已停止。": "The archive tool could not read the backup. Check the archive format and filename encoding. Restore stopped.",
+    "。恢复已停止，未写入文件。": ". Restore stopped. No files were written.",
     "分卷计数不一致: ": "Inconsistent part counts: ",
-    "清单有、包里没有 ": "In the manifest but missing from the archive: ",
+    "压缩包缺少清单所列条目，共 ": "Entries listed in the manifest but missing from the archive: ",
     " 条(如 ": " entry(ies) (such as ",
-    "包里有、清单没登记 ": "In the archive but not listed in the manifest: ",
+    "压缩包包含清单未列出的条目，共 ": "Archive entries missing from the manifest: ",
     "包内含不安全路径的条目,已中止(不会写入任何文件): ": "The archive contains entries with unsafe paths; aborted (nothing was written): ",
-    "每服务器配置已落到应用真正读取的位置: ": "The per-server config landed where the app really reads it: ",
+    "服务器配置已保存至：": "Server configuration saved to: ",
     "服务器名称检查: 出错，未填写": "Server name check: failed — not filled in",
     "服务器名称检查: 出错，名称与操作系统冲突": "Server name check: failed — the name conflicts with the operating system",
     "服务器名称检查: 出错，名称含有不合法字符": "Server name check: failed — the name contains illegal characters",
@@ -18916,7 +18907,7 @@ private let kEnTable: [String: String] = [
     "服务器名称检查: 出错，名称过长(超过 255 字节)": "Server name check: failed — the name is too long (over 255 bytes)",
 
     // ---- 云存档 STAGE 5(名字闸补到配置路径上之后新增的一句)----
-    "服务器名不合法,已拒绝拼配置路径。": "Invalid server name; refusing to build the config path.",
+    "服务器名不合法，无法确定配置目录。": "The server name is invalid. The configuration folder could not be determined.",
 
     // Windows 功能同步：云备份和恢复。
     "上传进度": "Upload progress",
@@ -18995,12 +18986,12 @@ private let kEnTable: [String: String] = [
     "请通过新建服务器向导准备 Quilt 核心包": "Prepare the Quilt distribution in the new server wizard",
     "，请更换 Java。": ". Select a compatible Java version.",
     "已安装内容": "Installed add-ons",
-    "没有已安装的模组或插件": "No mods or plugins installed",
+    "尚未安装模组或插件": "No mods or plugins installed",
     "已启用": "Enabled",
     "已停用": "Disabled",
     "模组或插件目录不是普通目录。": "The mods or plugins folder is not a regular directory.",
     "文件已不存在或不是普通文件。": "The file is missing or is not a regular file.",
-    "包读不出来(条目为空)。": "The backup archive has no readable entries.",
+    "备份压缩包没有可读取的条目。": "The backup archive has no readable entries.",
     "恢复目标存在冲突或不安全的路径: ": "Conflicting or unsafe restore path: ",
     " 个备份文件。已写入的内容会保留。": " backup files. Files already written were kept.",
     "恢复已开始，目标文件、目录或登记状态可能已变化。": "Restore started. Target files, folders, or registration may have changed.",
@@ -19017,6 +19008,83 @@ private let kEnTable: [String: String] = [
     "无法取得本次安装结果。": "Could not retrieve this installation result.",
     "安装器没有生成可用的启动文件。": "The installer did not generate usable launch files.",
     "无法核对安装文件。": "Could not verify the installed files.",
+    "尚未添加服务器": "No servers added yet",
+    "① 已请求停止下载，未完成的下载分片将自动清理。": "① Download cancellation requested. Incomplete download segments will be removed automatically.",
+    "② 解包和登记尚未开始，Java 列表未更改。": "② Extraction and registration have not started. The local JDK list is unchanged.",
+    "③ 如需重试，请再次选择该版本并开始安装。": "③ To retry, select the version again and start the installation.",
+    "无法获取下载地址": "Could not retrieve the download URL",
+    "此操作将移除所选的运行环境数据或工具，删除后无法恢复。": "This permanently removes the selected runtime data or tools.",
+    "服务器文件和游戏存档将保留": "Server files and game saves will be kept.",
+    "当前 Mac 尚未安装运行环境，无需删除。": "The runtime is not installed on this Mac. There is nothing to remove.",
+    "停止运行环境服务": "Stop the runtime service",
+    "删除虚拟机和镜像数据（再次安装时需重新下载镜像）": "Delete the virtual machine and image data (images must be downloaded again when reinstalling)",
+    "勾选此项将同时卸载运行环境的命令行工具。": "Select this option to uninstall the runtime's command-line tools as well.",
+    "删除运行环境前，将先停止以下服务器：": "The following servers will be stopped before the runtime is removed:",
+    "可在「任务中心」查看删除进度或取消任务。": "View the removal progress or cancel the task in Task Center.",
+    "尚未验证，请选择「立即验证」。": "Not verified yet. Select “Verify now”.",
+    "停止当前步骤将终止正在执行的命令，已生成的日志将保留。": "Stopping this step will terminate the active command. Its existing log will be kept.",
+    "Fabric 安装后缺少启动文件 fabric-server-launch.jar。": "The Fabric installation is missing its startup file, fabric-server-launch.jar.",
+    "Fabric 已安装，但原版 server.jar 下载失败。请检查镜像连接后重试。": "Fabric is installed, but the vanilla server.jar download failed. Check the mirror connection and retry.",
+    "根目录中未找到可识别的核心 JAR 文件": "No recognizable server core JAR was found in the root directory.",
+    "无法读取服务器配置。请检查 JSON 格式，原文件已保留。": "Could not read the server configuration. Check the JSON format. The original file has been preserved.",
+    "备份内容设置应为 JSON 对象。当前设置为只读。": "Backup settings must be a JSON object. The current settings are read-only.",
+    "备份内容设置包含无效字段。当前设置为只读。": "The backup settings contain an invalid field. The current settings are read-only.",
+    "旧版云备份清单的 JSON 格式无效。所有服务器配置均已保留。": "The legacy cloud backup manifest contains invalid JSON. All server configurations have been preserved.",
+    "旧版全局备份设置格式无效。所有服务器配置均已保留。": "The legacy global backup settings have an invalid format. All server configurations have been preserved.",
+    "服务器名称无效，无法保存配置。": "The server name is invalid. The configuration could not be saved.",
+    "未找到服务器配置文件。": "Server configuration file not found.",
+    "无法读取服务器配置，已取消保存。": "Could not read the server configuration. No changes were saved.",
+    "无法保存服务器配置。": "Could not save the server configuration.",
+    "清单必须是 JSON 对象。": "The manifest must be a JSON object.",
+    "不支持此清单类型：": "Unsupported manifest type: ",
+    "清单中的备份内容设置格式无效。": "The backup settings in the manifest have an invalid format.",
+    "清单缺少文件列表。": "The manifest is missing its file list.",
+    "清单中有文件缺少路径。": "A file in the manifest is missing its path.",
+    "无法启动归档工具：": "Could not start the archive tool: ",
+    "账号服务": "account service",
+    "文件传输服务": "file transfer service",
+    "备份中找不到清单文件 %@。": "Manifest file %@ was not found in the backup.",
+    "第 %ld 个分卷的清单标记为第 %ld 卷。": "The manifest for part %ld identifies it as part %ld.",
+    " (未确认)": " (unconfirmed)",
+    "保存将覆盖其他服务器设置 %@，操作已取消。": "Saving would overwrite another server setting (%@). No changes were saved.",
+    "无法读取发行版列表。": "Unable to read the release list.",
+    "未安装附加包。可将 .mcpack 或 .mcaddon 文件添加到服务器目录。": "No add-ons are installed. Place .mcpack or .mcaddon files in the server folder.",
+    "已取消当前步骤。": "The current step was canceled.",
+    "当前步骤已取消。选择「一键执行」可重试。": "The current step was canceled. Select Run to try again.",
+    "② 已保留取消前的日志，可在任务卡片中复制。": "② Output up to cancellation is available to copy from the task card.",
+    "③ 选择「一键执行」可重试当前步骤。": "③ Select Run to retry this step.",
+    "当前无运行环境安装任务": "No runtime setup is in progress",
+    "下载工具安装已取消。选择「一键准备」可重新安装。": "Download tool installation was canceled. Select Prepare to reinstall.",
+    "② 已下载的临时文件将保留，重新安装时会覆盖。": "② Downloaded temporary files are retained and will be replaced when you reinstall.",
+    "③ 选择「一键准备」可重新安装。": "③ Select Prepare to reinstall.",
+    "未启动": "Not started",
+    "请先在终端安装 Homebrew。安装程序会要求确认，也可能需要输入 Mac 登录密码。安装后选择「重新检测」，再继续配置运行环境。": "Install Homebrew in Terminal first. You will be asked to confirm and may need your Mac login password. After installation, select Check again and resume runtime setup.",
+    "CCGSL 意外退出": "CCGSL quit unexpectedly",
+    "CCGSL 异常终止": "CCGSL terminated unexpectedly",
+    "CCGSL 未响应": "CCGSL is not responding",
+    "CCGSL 上次未正常退出": "CCGSL did not shut down normally last time",
+    "本机报告目录：%@": "Report folder on this Mac: %@",
+    "下方是已在本机脱敏的报告。要反馈问题，请复制报告，在 GitHub 反馈页面检查并提交。CCGSL 不会自动上传报告。": "The report below was redacted on this Mac. To report the issue, copy the report, review it on GitHub, and submit it there. CCGSL does not upload reports automatically.",
+    "复制报告": "Copy Report",
+    "在访达中查看": "Show in Finder",
+    "安装时将自动使用下载加速地址，无需手动修改配置。": "The download accelerator is used automatically during installation. No manual configuration is needed.",
+    "未能识别服务端。可选择「用文件夹内的脚本」作为启动方式。\n%@": "Could not identify the server. You can select “Use script in folder” as the launch mode.\n%@",
+    "部分游戏需要此运行环境。选择「一键执行」开始安装，安装后将自动检测。": "Some games require this runtime. Select Run to install it. The runtime will be checked after installation.",
+    "较大的服务端文件可能需要下载加速。应用将自动配置下载加速，无需手动修改文件。": "Large server downloads may need acceleration. CCGSL configures download acceleration automatically. No manual file changes are needed.",
+    "无法读取游戏目录。请检查目录是否存在、访问权限是否正确，以及运行环境是否已启动。\n诊断信息（命令和输出）\n": "Could not read the game folder. Check that it exists, that access is permitted and that the runtime is running.\nDiagnostic details (command and output)\n",
+    "本月个人 AI 额度已用完。可在设置中改用自备 AI 服务。": "You’ve used this month’s personal AI credit. You can switch to your own AI service in Settings.",
+    "公共体验额度由所有人共享，最多 2 人同时使用，其他请求将排队。": "Everyone shares the trial credit. Up to two people can use it at once. Other requests are queued.",
+    "登录获取每月 ¥10 个人额度": "Sign in for ¥10 of personal credit each month",
+    "今日公共体验额度已用完，每日 00:00 重置。登录 CCGSL 通行证可使用个人月度额度。": "Today’s shared trial credit has run out. It resets daily at 00:00. Sign in with CCGSL Passport to use your monthly personal credit.",
+    "官方 AI 服务的可用额度不足，请稍后重试。": "The official AI service has insufficient credit available. Try again later.",
+    "公共体验暂未开放。请登录 CCGSL 通行证，或在设置中配置自备 AI 服务。": "The public trial is currently closed. Sign in with CCGSL Passport or configure your own AI service in Settings.",
+    "官方 AI 服务暂时不可用。请稍后重试，或在设置中改用自备 AI 服务。": "The official AI service is temporarily unavailable. Try again later or switch to your own AI service in Settings.",
+    "公共体验请求过于频繁，请稍后重试。": "Too many requests for the public trial. Try again later.",
+    "正在准备公共体验，稍后可重新发送。": "Preparing the public trial. You can send your request again in a moment.",
+    "公共体验名额已满，请稍后重新发送。": "All public trial slots are in use. Send your request again later.",
+    "未登录时使用公共体验额度。登录 CCGSL 通行证后可使用个人额度。": "The public trial uses shared credit. Sign in with CCGSL Passport to use personal credit.",
+    "公共体验名额已满": "All public trial slots are in use",
+    "公共体验名额已满，正在自动重试…": "All public trial slots are in use. Retrying…",
 ]
 
 // 词表不允许重复键:重复键会在运行时 trap,已收录的键不要再写一遍。
@@ -19044,8 +19112,8 @@ func enTableKeySeal() -> String {
 }
 
 /// 新增或删除译文键时，同步更新键数和密封值。
-let kEnTableKeySealBaseline = "5cfa9def4cb0c40e"
-let kEnTableKeyCountBaseline = 2290
+let kEnTableKeySealBaseline = "bdde47e2cee68a4c"
+let kEnTableKeyCountBaseline = 2363
 
 /// 计数取词:中文恒为「 个」(「N 个」),英文按数量决定单复数 —— " item" / " items"。
 /// 词表里的整条「 个」→ " items" 分不出单复数(实测服务器窗口读成 "Plugins 1 items"),
@@ -19075,20 +19143,10 @@ func dlErrorLabel(_ err: String) -> String {
     return err
 }
 
-/// 下载 error 保持中文原值(界面按 contains("同名文件") 决定是否给「覆盖/跳过」按钮),只在显示时映射。
-var appThemeScheme: ColorScheme? {
-    switch UserDefaults.standard.integer(forKey: "theme") {
-    case 1: return .light
-    case 2: return .dark
-    default: return nil
-    }
-}
-
 func loginItemEnabled() -> Bool {
     SMAppService.mainApp.status == .enabled
 }
 
-/// 外观设置值:0 跟随系统 / 1 浅色 / 2 深色(设置→通用→外观)。
 func setLoginItem(_ on: Bool) -> String {
     do {
         if on {
@@ -20160,12 +20218,29 @@ func aiAnonFailureKeyForState(_ state: AiAnonState) -> String {
 /// "不劝他自己配 API"的那一支 —— 匿名用户没有账号,那条建议对他不成立。
 /// 清单**恰好五句**,与 `aiAnonFailureKeyForState` 一一对应(少一句就会掉进通用分支)。
 func aiTextIsAnonymousNotice(_ text: String) -> Bool {
-    [kAiAnonPoolExhaustedText, kAiAnonPoolDegradedText, kAiAnonDisabledText,
-     kAiAnonUnavailableText, kAiAnonThrottledText].contains { aiStatusMatches(text, $0) }
+    aiAnonymousNoticeKey(text) != nil
 }
 
+private func aiAnonymousNoticeKey(_ text: String) -> String? {
+    [kAiAnonPoolExhaustedText, kAiAnonPoolDegradedText, kAiAnonDisabledText,
+     kAiAnonUnavailableText, kAiAnonThrottledText].first { aiStatusMatches(text, $0) }
+}
+
+// 旧版的聊天记录可能保存了当时显示的中文或英文状态。
+private let legacyAIStatusKeys: [String: String] = [
+    kAiAnonPoolExhaustedText: "今天的公共体验额度已用完(多人共享,可能被别人用完)。登录 CCGSL 通行证后,每个账号每月有自己的额度,且不受并发限制;公共额度每天 00:00 重置。",
+    kAiAnonPoolDegradedText: "官方 AI 服务当前额度不足,暂时无法使用(与您本人无关,所有人都一样)。请稍后重试,或登录使用属于你自己的额度。",
+    kAiAnonDisabledText: "官方 AI 服务的免登录体验当前未开放。登录 CCGSL 通行证后即可继续使用官方 AI 服务;也可以在「设置 → AI 服务器助手」填写自己的 OpenAI 兼容服务。",
+    kAiAnonUnavailableText: "官方 AI 服务暂时不可用(服务端暂时出了问题),请稍后重试;也可以登录 CCGSL 通行证或改用自己配置的 OpenAI 兼容服务。",
+    kAiAnonThrottledText: "获取免登录体验凭据太频繁了,请稍等一会儿再试。",
+    kAiQueuedText: "前方还有人在使用公共额度,正在排队,请稍候…",
+    kAiQuotaExhaustedText: "本月 AI 额度已用完，请配置自己的 API 以继续使用 Agent。",
+]
+
 private func aiStatusMatches(_ text: String, _ key: String) -> Bool {
-    text == key || kEnTable[key] == text
+    if text == key || kEnTable[key] == text { return true }
+    guard let previous = legacyAIStatusKeys[key] else { return false }
+    return text == previous || kEnTable[previous] == text
 }
 
 /// 「官方通道要不要引导用户去登录」的**唯一判据**(桌面端 `:323-336`)。
@@ -20463,7 +20538,7 @@ func fetchAnonAiCredential(base: String) -> AiCredentialResult {
             case "anon_disabled":
                 r.error = L("官方 AI 服务的免登录体验当前未开放。")
             case "rate_limited":
-                r.error = L("获取免登录体验凭据太频繁了,请稍等一会儿再试。")
+                r.error = L("公共体验请求过于频繁，请稍后重试。")
             default:
                 r.error = out.http == 503
                     ? L("官方 AI 服务暂时不可用(服务端暂时出了问题),请稍后重试;"
@@ -20701,8 +20776,8 @@ func aiAdmissionText(_ b: AiAdmissionBlock) -> String? {
         return L("官方 AI 服务需要先登录 CCGSL 通行证(登录后自动开通,每月获得 ¥10 个人额度);"
                  + "也可在「设置 → AI 服务器助手」配置自己的 OpenAI 兼容服务。")
     case .credentialMissing:
-        return L("已经登录 CCGSL 通行证,但官方 AI 凭据还没就绪(账号服务暂时取不到);"
-                 + "请稍后点「重试获取」,不需要重新登录。")
+        return L("已登录 CCGSL 通行证，暂时无法获取官方 AI 凭据。"
+                 + "请稍后选择「重试获取凭据」，无需重新登录。")
     case .quotaExhausted:
         return kAiQuotaExhaustedText
     case .obsoleteAddress:
@@ -20725,9 +20800,8 @@ func aiAdmissionTextFor(block: AiAdmissionBlock, effective: AiAccount,
         // 未登录且**连公共池凭据都还没有**:先如实说最近一次获取的失败原因(有的话),
         // 没有已知失败码就报"正在获取…"(**不编状态**),再拼上那句"未登录也能用 + 登录的好处"。
         let head = aiAnonFailureKeyForState(lastAnonFetchState)
-        let tail = "未登录也可以直接使用官方 AI 服务(公共体验额度,多人共享);"
-            + "登录 CCGSL 通行证还能获得你账号自己的额度,且不受并发限制。"
-        if !head.isEmpty { return L(head) + " " + L(tail) }
+        let tail = "未登录时使用公共体验额度。登录 CCGSL 通行证后可使用个人额度。"
+        if !head.isEmpty { return L(head) }
         // 同上:没有机器码但有可读原因(连不上账号站 / DNS 解析失败 / 超时)⇒ 报那一句;
         // **不许**把一个"永远拿不到"的状态说成"正在获取,请稍候再发一次"。
         if !lastAnonFetchErrorText.isEmpty { return L(lastAnonFetchErrorText) + " " + L(tail) }
@@ -22018,7 +22092,7 @@ func updateTemplateURL(source: UpdateSource, tag: String, version: String) -> St
 func updatePickRepoRelease(json: String, source: UpdateSource) -> UpdateRepoOutcome {
     guard let data = json.data(using: .utf8),
           let root = try? JSONSerialization.jsonObject(with: data) else {
-        return UpdateRepoOutcome(pick: nil, why: L("对方返回的内容不是发行版列表。"), kind: .notList)
+        return UpdateRepoOutcome(pick: nil, why: L("更新服务返回的发行版列表格式无效。"), kind: .notList)
     }
     let items: [Any]
     if let obj = root as? [String: Any], obj["releases"] != nil {
@@ -22026,7 +22100,7 @@ func updatePickRepoRelease(json: String, source: UpdateSource) -> UpdateRepoOutc
     } else if let arr = root as? [Any] {
         items = arr
     } else {
-        return UpdateRepoOutcome(pick: nil, why: L("对方返回的内容不是发行版列表。"), kind: .notList)
+        return UpdateRepoOutcome(pick: nil, why: L("更新服务返回的发行版列表格式无效。"), kind: .notList)
     }
     if items.isEmpty {
         return UpdateRepoOutcome(pick: nil, why: L("项目还没有发布任何版本。"), kind: .empty)
@@ -22100,11 +22174,11 @@ func updatePickRepoRelease(json: String, source: UpdateSource) -> UpdateRepoOutc
 /// 那不是"你没权限",而是"等几分钟再来",两者对用户要做的事完全不同。
 func updateRepoHTTPFailureText(_ code: Int) -> String {
     switch code {
-    case 403, 429: return L("访问得太频繁,对方暂时不接受请求,请过几分钟再试。")
-    case 404, 410: return L("没找到项目的发行版,请稍后再试。")
-    case 400...499: return L("对方拒绝了这次请求(对方返回 ") + "\(code)" + ")"
-    case 500...599: return L("对方服务器出错了(对方返回 ") + "\(code)" + ")"
-    default: return L("对方返回了异常状态(对方返回 ") + "\(code)" + ")"
+    case 403, 429: return L("更新服务暂时限制请求，请几分钟后重试。")
+    case 404, 410: return L("未找到此项目的发行版。请稍后重试。")
+    case 400...499: return L("更新服务拒绝了请求 (代码 ") + "\(code)" + ")"
+    case 500...599: return L("更新服务器出错 (代码 ") + "\(code)" + ")"
+    default: return L("更新服务返回了意外状态 (代码 ") + "\(code)" + ")"
     }
 }
 
@@ -22209,25 +22283,25 @@ struct UpdateCheckResult {
 /// 网络失败 → 面向用户的一句话。**不出现 curl 错误码原文**(那串只进 detail/tooltip)。
 func updateFailureText(_ curlCode: Int) -> String {
     switch curlCode {
-    case 3, 4: return L("更新地址的格式不对。")
-    case 5, 6: return L("域名解析失败:找不到这个网址对应的服务器。")
-    case 7: return L("连接被拒绝:对方没有响应这个端口。")
-    case 28: return L("连接超时:对方一直没有回应。")
+    case 3, 4: return L("更新地址格式无效。")
+    case 5, 6: return L("无法解析更新服务器的域名。请检查网络连接或更新地址。")
+    case 7: return L("无法连接下载服务器。")
+    case 28: return L("更新服务器未及时响应，请稍后重试。")
     case 35, 51, 53, 54, 58, 59, 60, 64, 66, 77, 80, 82, 83, 90, 91:
-        return L("安全连接失败:对方的安全证书有问题。")
-    case 18, 52, 55, 56: return L("连接中断:数据没传完就断了。")
-    default: return L("网络请求失败,没能取到更新清单。")
+        return L("无法与更新服务器建立安全连接。请检查 TLS 配置和证书。")
+    case 18, 52, 55, 56: return L("连接中断，文件未接收完整。")
+    default: return L("网络请求失败，无法获取更新清单。")
     }
 }
 
 /// HTTP 状态码 → 面向用户的一句话(能分清「地址不存在」「没权限」「4xx」「5xx」)。
 func updateHttpFailureText(_ code: Int) -> String {
     switch code {
-    case 404, 410: return L("更新地址不存在(对方返回 ") + "\(code)" + ")"
-    case 401, 403: return L("对方不允许访问这个地址(需要登录或没有权限)")
-    case 400...499: return L("对方拒绝了这次请求(对方返回 ") + "\(code)" + ")"
-    case 500...599: return L("对方服务器出错了(对方返回 ") + "\(code)" + ")"
-    default: return L("对方返回了异常状态(对方返回 ") + "\(code)" + ")"
+    case 404, 410: return L("未找到更新地址 (代码 ") + "\(code)" + ")"
+    case 401, 403: return L("无权访问更新地址。请检查是否需要登录。")
+    case 400...499: return L("更新服务拒绝了请求 (代码 ") + "\(code)" + ")"
+    case 500...599: return L("更新服务器出错 (代码 ") + "\(code)" + ")"
+    default: return L("更新服务返回了意外状态 (代码 ") + "\(code)" + ")"
     }
 }
 
@@ -22264,7 +22338,7 @@ func checkForUpdateFromManifest(manifestURL: String, current: String) -> UpdateC
     guard let d = body.data(using: .utf8),
           let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
           let latest = obj["version"] as? String, !latest.isEmpty else {
-        return UpdateCheckResult(status: L("对方返回的内容不是更新清单(要带 version 的 JSON)。"),
+        return UpdateCheckResult(status: L("更新服务返回了无效的更新清单。"),
                                  info: nil, detail: detail + " body=" + body.prefix(120).description)
     }
     let info = UpdateInfo(version: latest, url: (obj["url"] as? String) ?? "",
@@ -22542,13 +22616,12 @@ struct UpdateDoneSheet: ViewModifier {
                 }
                 HStack {
                     Spacer()
-                    Button(L("知道了")) { model.releaseNotes = nil }
+                    Button(L("关闭")) { model.releaseNotes = nil }
                         .buttonStyle(.borderedProminent)
                 }
             }
             .padding(18)
             .frame(width: 460)
-            .appTheme()
             // **渲染出来了**才落"已展示"标记:判出来就落盘的话,用户在面板画出来之前
             // 退出应用(或进程崩),这一段就永远看不到了(审计提的标记时机)。
             .onAppear { model.presentReleaseNotes() }
@@ -22956,7 +23029,7 @@ func aiUserMessageKeyForApiCode(_ code: String) -> String {
 
 /// 额度用完(HTTP 402 / error.code == "insufficient_balance")。
 /// 个人月额度用尽提示。与公共池用尽提示分别处理。
-let kAiQuotaExhaustedText = "本月 AI 额度已用完，请配置自己的 API 以继续使用 Agent。"
+let kAiQuotaExhaustedText = "本月个人 AI 额度已用完。可在设置中改用自备 AI 服务。"
 
 // ---- 免登录(公共池)体验的文案(**唯一一份定义**,桌面端 `core/CCGSLAiAccount.h:458-478`)------
 // 需求「未登陆的用户共用未登陆用户池额度(每天10元),最多两个人同时使用,别的要排队,登陆后即可
@@ -22967,28 +23040,21 @@ let kAiQuotaExhaustedText = "本月 AI 额度已用完，请配置自己的 API 
 // 额度条**只画条不显示任何数字**(提到 ¥10 的两句只出现在**升级引导**里)。
 
 /// 额度条标题(公共池):把"多人共享 / 最多 2 人 / 排队"三件事一次说完。
-let kAiAnonPoolBarLabel = "公共体验额度(多人共享):所有人共用同一份额度,别人在用时会变少;"
-    + "最多 2 人同时使用,其他人排队。"
+let kAiAnonPoolBarLabel = "公共体验额度由所有人共享，最多 2 人同时使用，其他请求将排队。"
 /// 升级入口的按钮文案(登录后**能领多少**是产品事实,只出现在这里)。
-let kAiAnonUpgradeButton = "登录后每月领 ¥10,且不限并发"
+let kAiAnonUpgradeButton = "登录获取每月 ¥10 个人额度"
 /// 公共额度当日用尽(可能是别人用完的)。
-let kAiAnonPoolExhaustedText = "今天的公共体验额度已用完(多人共享,可能被别人用完)。"
-    + "登录 CCGSL 通行证后,每个账号每月有自己的额度,且不受并发限制;"
-    + "公共额度每天 00:00 重置。"
+let kAiAnonPoolExhaustedText = "今日公共体验额度已用完，每日 00:00 重置。登录 CCGSL 通行证可使用个人月度额度。"
 /// 上游干涸:所有人都一样,与这个用户的用量无关。
-let kAiAnonPoolDegradedText = "官方 AI 服务当前额度不足,暂时无法使用(与您本人无关,所有人都一样)。"
-    + "请稍后重试,或登录使用属于你自己的额度。"
+let kAiAnonPoolDegradedText = "官方 AI 服务的可用额度不足，请稍后重试。"
 /// 免登录体验**未开放**(`anon_disabled`;服务端环境变量默认 off ⇒ 生产上大概率是这一种)。
-let kAiAnonDisabledText = "官方 AI 服务的免登录体验当前未开放。"
-    + "登录 CCGSL 通行证后即可继续使用官方 AI 服务;"
-    + "也可以在「设置 → AI 服务器助手」填写自己的 OpenAI 兼容服务。"
+let kAiAnonDisabledText = "公共体验暂未开放。请登录 CCGSL 通行证，或在设置中配置自备 AI 服务。"
 /// 服务**暂时**不可用(`ai_unavailable` / `ai_secret_drift` / 未知 5xx)。
-let kAiAnonUnavailableText = "官方 AI 服务暂时不可用(服务端暂时出了问题),请稍后重试;"
-    + "也可以登录 CCGSL 通行证或改用自己配置的 OpenAI 兼容服务。"
+let kAiAnonUnavailableText = "官方 AI 服务暂时不可用。请稍后重试，或在设置中改用自备 AI 服务。"
 /// 拿凭据**太频繁**(`rate_limited`)。
-let kAiAnonThrottledText = "获取免登录体验凭据太频繁了,请稍等一会儿再试。"
+let kAiAnonThrottledText = "公共体验请求过于频繁，请稍后重试。"
 /// 还没拿到凭据时的**过渡**话(不许编状态:没有已知失败码时只说"正在获取")。
-let kAiAnonPreparingText = "正在获取官方 AI 服务的免登录体验凭据,请稍候再发送一次。"
+let kAiAnonPreparingText = "正在准备公共体验，稍后可重新发送。"
 
 /// 排队中(HTTP 429 + `error.code == "concurrency_limit_exceeded"`)的用户可见文案
 /// (桌面端 `core/CCGSLLocalAgent.h:93-94`)。**排队不是失败** —— 网关的并发闸门(公共池
@@ -22996,7 +23062,7 @@ let kAiAnonPreparingText = "正在获取官方 AI 服务的免登录体验凭据
 /// 而不是「请求过于频繁(已被限流)」(那会让只发了一次请求的用户以为自己在刷接口)。
 /// ⚠ 429 包络里的 `Retry-After: 1` 是网关**写死的常量** ⇒ 客户端**不读它**,
 ///   用自己固定的 `kAiQueuedRetryBackoffSec`。
-let kAiQueuedText = "前方还有人在使用公共额度,正在排队,请稍候…"
+let kAiQueuedText = "公共体验名额已满，请稍后重新发送。"
 
 /// 网关并发闸门的机器码(服务端契约的一部分)。
 let kAiCodeConcurrencyLimitExceeded = "concurrency_limit_exceeded"
@@ -23762,14 +23828,14 @@ enum AiTaskStore {
 /// 传输层失败(curl 码)→ 面向用户的一句话。**curl 原文只进 detail(tooltip)**。
 func aiNetworkFailureText(_ curlCode: Int) -> String {
     switch curlCode {
-    case 3, 4: return L("AI 接口地址的格式不对。")
-    case 5, 6: return L("域名解析失败:找不到这个 AI 接口地址对应的服务器。")
-    case 7: return L("连接被拒绝:AI 接口没有响应这个端口(地址或端口填错了)。")
-    case 28: return L("连接超时:AI 接口一直没有回应。")
+    case 3, 4: return L("AI 服务地址格式无效。")
+    case 5, 6: return L("无法解析 AI 服务的域名。请检查服务地址和网络连接。")
+    case 7: return L("无法连接 AI 服务。请核对地址和端口。")
+    case 28: return L("AI 服务未及时响应。请稍后重试。")
     case 35, 51, 53, 54, 58, 59, 60, 64, 66, 77, 80, 82, 83, 90, 91:
-        return L("安全连接失败:AI 接口的安全证书有问题。")
-    case 18, 52, 55, 56: return L("连接中断:数据没传完就断了。")
-    default: return L("没能连上 AI 接口。")
+        return L("无法与 AI 服务建立安全连接。请检查 TLS 配置和证书。")
+    case 18, 52, 55, 56: return L("连接中断，文件未接收完整。")
+    default: return L("无法连接 AI 服务。")
     }
 }
 
@@ -23779,21 +23845,21 @@ func aiNetworkFailureText(_ curlCode: Int) -> String {
 func aiHttpFailureText(_ code: Int) -> String {
     switch code {
     case 400:
-        return L("接口拒绝了这次请求(对方返回 400)。请到「设置 → AI」核对模型名与 API 地址。")
+        return L("AI 服务拒绝了请求（代码 400）。请在设置中核对模型名称和 API 地址。")
     case 401, 403:
-        return L("接口认不出这个 API Key(对方返回 ") + "\(code)"
-            + L(")。请到「设置 → AI」重新填写 Key,或改回官方 AI 服务。")
+        return L("AI 服务未授权此请求（代码 ") + "\(code)"
+            + L("）。请在设置中核对 API 密钥和访问权限，或改用官方 AI 服务。")
     case 404, 410:
-        return L("AI 接口地址不存在(对方返回 ") + "\(code)"
-            + L(")。请到「设置 → AI」核对 API 地址(OpenAI 兼容服务通常要到 /v1)。")
+        return L("未找到 AI 接口（代码 ") + "\(code)"
+            + L("）。请在设置中核对服务商提供的 API 地址，包括是否需要 /v1。")
     case 408, 504:
-        return L("AI 接口超时了(对方返回 ") + "\(code)" + L("),稍后重试。")
+        return L("AI 请求超时（代码 ") + "\(code)" + L("）。请稍后重试。")
     case 429:
-        return L("请求太频繁或额度用完了(对方返回 429),稍后再试或检查账户余额。")
+        return L("AI 服务已限制请求（代码 429）。请稍后重试或核对服务商的账户额度。")
     case 500...599:
-        return L("AI 接口那边出错了(对方返回 ") + "\(code)" + L("),过一会儿再试。")
+        return L("AI 服务暂时无法完成请求（代码 ") + "\(code)" + L("）。请稍后重试。")
     default:
-        return L("AI 接口返回了异常状态(对方返回 ") + "\(code)" + L(")。")
+        return L("AI 服务返回了意外状态 (代码 ") + "\(code)" + L(")。")
     }
 }
 
@@ -23817,33 +23883,33 @@ func aiApiErrorMessage(_ body: String) -> String {
 /// AI 接口报错这一路的用户可见词条(自检按这份清单核英文不缺失)。
 /// 拼接句的片段也要列进来:只查整句时「)。请到「设置 → AI」…」这类前缀/后缀词条会被漏掉。
 let kAiErrorTextKeys: [String] = [
-    "AI 接口地址的格式不对。",
-    "域名解析失败:找不到这个 AI 接口地址对应的服务器。",
-    "连接被拒绝:AI 接口没有响应这个端口(地址或端口填错了)。",
-    "连接超时:AI 接口一直没有回应。",
-    "安全连接失败:AI 接口的安全证书有问题。",
-    "连接中断:数据没传完就断了。",
-    "没能连上 AI 接口。",
-    "接口拒绝了这次请求(对方返回 400)。请到「设置 → AI」核对模型名与 API 地址。",
-    "接口认不出这个 API Key(对方返回 ",
-    ")。请到「设置 → AI」重新填写 Key,或改回官方 AI 服务。",
-    "AI 接口地址不存在(对方返回 ",
-    ")。请到「设置 → AI」核对 API 地址(OpenAI 兼容服务通常要到 /v1)。",
-    "AI 接口超时了(对方返回 ",
-    "),稍后重试。",
-    "请求太频繁或额度用完了(对方返回 429),稍后再试或检查账户余额。",
-    "AI 接口那边出错了(对方返回 ",
-    "),过一会儿再试。",
-    "AI 接口返回了异常状态(对方返回 ",
+    "AI 服务地址格式无效。",
+    "无法解析 AI 服务的域名。请检查服务地址和网络连接。",
+    "无法连接 AI 服务。请核对地址和端口。",
+    "AI 服务未及时响应。请稍后重试。",
+    "无法与 AI 服务建立安全连接。请检查 TLS 配置和证书。",
+    "连接中断，文件未接收完整。",
+    "无法连接 AI 服务。",
+    "AI 服务拒绝了请求（代码 400）。请在设置中核对模型名称和 API 地址。",
+    "AI 服务未授权此请求（代码 ",
+    "）。请在设置中核对 API 密钥和访问权限，或改用官方 AI 服务。",
+    "未找到 AI 接口（代码 ",
+    "）。请在设置中核对服务商提供的 API 地址，包括是否需要 /v1。",
+    "AI 请求超时（代码 ",
+    "）。请稍后重试。",
+    "AI 服务已限制请求（代码 429）。请稍后重试或核对服务商的账户额度。",
+    "AI 服务暂时无法完成请求（代码 ",
+    "）。请稍后重试。",
+    "AI 服务返回了意外状态 (代码 ",
     ")。",
-    "AI 接口返回的内容不是接口响应(需要 JSON)。请到「设置 → AI」核对 API 地址是否指向 OpenAI 兼容接口。",
-    "AI 接口返回了错误,但没给出说明。",
-    "AI 接口的响应里没有 choices,不像是 OpenAI 兼容接口。请到「设置 → AI」核对 API 地址。",
+    "AI 服务返回的数据格式无效。请在设置中核对 API 地址，确认服务兼容 OpenAI 接口。",
+    "AI 服务返回错误，未提供详细原因。",
+    "AI 服务未返回预期的回答格式。请在设置中核对 OpenAI 兼容接口的地址。",
     "模型这次只给出了思考过程,没有给出回答。请再发一次,或换一个模型。",
-    "对方返回了空响应(可能被限额,或模型正在加载),请稍后重试。",
+    "AI 服务返回空响应，请稍后重试。",
     "连接失败:",
-    "连接正常 ✓ 模型 ",
-    " 可用(工具调用已一并验证)",
+    "已连接。模型 ",
+    " 可用，工具调用验证通过。",
     // 本轮新增:分类器 / 重试 / 额度 / 预算 这一路
     kAiQuotaExhaustedText,
     kAiBackendUnavailableText,
@@ -25471,7 +25537,7 @@ final class AiAgent {
             streaming = false
             status = aiBodyLooksLikeWebPage(rawBody)
                 ? aiWebPageAnswerText()
-                : L("AI 接口返回的内容不是接口响应(需要 JSON)。请到「设置 → AI」核对 API 地址是否指向 OpenAI 兼容接口。")
+                : L("AI 服务返回的数据格式无效。请在设置中核对 API 地址，确认服务兼容 OpenAI 接口。")
             statusDetail = aiDetailLine(http: http, contentType: streamContentType,
                                         body: rawBody,
                                         note: streamFellBack ? "已自动改用一次性请求重试过一次,同样失败" : "")
@@ -25617,7 +25683,7 @@ final class AiAgent {
         }
         guard let d = jsonBody.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else {
-            status = L("AI 接口返回的内容不是接口响应(需要 JSON)。请到「设置 → AI」核对 API 地址是否指向 OpenAI 兼容接口。")
+            status = L("AI 服务返回的数据格式无效。请在设置中核对 API 地址，确认服务兼容 OpenAI 接口。")
             statusDetail = aiDetailLine(http: outcome.http, contentType: "", body: outcome.body,
                                         note: streamFallbackNote, contentTypeKnown: false)
             busy = false
@@ -25632,7 +25698,7 @@ final class AiAgent {
         }
         guard let choices = obj["choices"] as? [[String: Any]],
               let msg = choices.first?["message"] as? [String: Any] else {
-            status = L("AI 接口的响应里没有 choices,不像是 OpenAI 兼容接口。请到「设置 → AI」核对 API 地址。")
+            status = L("AI 服务未返回预期的回答格式。请在设置中核对 OpenAI 兼容接口的地址。")
             statusDetail = "http=\(outcome.http) reason=invalid_response"
             busy = false
             return
@@ -25711,7 +25777,7 @@ final class AiAgent {
                 }
                 messages.append(("assistant", display.isEmpty ? content : display))
                 if hasPendingWriteCard {
-                    status = L("AI 给了一张待确认的卡片,请点「同意并执行」。")
+                    status = L("请核对下方操作，确认后执行。")
                     statusDetail = "write card pending: "
                         + (pendingOp != nil ? "op \(pendingOp?.tools.count ?? 0) 步" : "plan")
                 } else {
@@ -25735,7 +25801,7 @@ final class AiAgent {
                 }
                 let note = thinks
                     ? L("模型这次只给出了思考过程,没有给出回答。请再发一次,或换一个模型。")
-                    : L("对方返回了空响应(可能被限额,或模型正在加载),请稍后重试。")
+                    : L("AI 服务返回空响应，请稍后重试。")
                 messages.append(("assistant", note))
                 status = note
                 let reason = ["stop", "length", "tool_calls", "content_filter"].contains(finishing) ? finishing : "other"
@@ -25966,6 +26032,7 @@ final class AiAgent {
             busy = false
             return
         }
+        status = L("公共体验名额已满，正在自动重试…")
         queuedAttempt += 1
         let delay = queuedRetryBackoffOverrideSec ?? Double(kAiQueuedRetryBackoffSec)
         statusDetail = technical + " · 排队重试第 \(queuedAttempt)/\(kAiQueuedRetries) 次,"
@@ -26234,7 +26301,7 @@ final class AiAgent {
                     out.append(contentsOf: files.map { "  " + $0 + ($0.hasSuffix(".disabled") ? "(已停用)" : "") })
                 }
             }
-            return out.isEmpty ? "没有已安装的模组或插件" : out.joined(separator: "\n")
+            return out.isEmpty ? "尚未安装模组或插件" : out.joined(separator: "\n")
         case "ccgsl.list_scheduled_tasks":
             return sname.withCString { String(cString: ccgsl_scheduler_tasks($0)) }
         case "ccgsl.update_scheduled_tasks":
@@ -27871,14 +27938,14 @@ let kAiChatTextKeys: [String] = {
         out += seed.risks
     }
     out += Array(kAiToolLabels.values)
-    out += ["执行操作", "操作", "AI 操作", "回到最新", "跳到最新的消息",
+    out += ["执行操作", "操作", "AI 操作", "回到最新", "跳转到最新消息",
             "思考过程", "展开或收起思考过程与工具调用", "技术详情", "收起技术详情",
             "复制代码", "复制这段代码", "已复制", "代码", "未写完",
-            "正在输入…", "停止", "停止这次回答(已经收到的部分会留在对话里)",
+            "正在输入…", "停止", "停止生成，保留已收到的回答",
             "已停止(上面保留的是已经收到的部分)", "(上面保留的是已经收到的部分)",
-            "允许", "拒绝", "取消", "打开", "打开这个链接?",
-            "这次请求的参数不是有效的 JSON,界面列不出关键信息;建议这一次选择拒绝。",
-            "这次请求少了必要信息:", "。可以拒绝,让助手问清楚再试。",
+            "允许", "拒绝", "取消", "打开", "在浏览器中打开此链接？",
+            "操作参数格式无效，无法核对操作内容。建议拒绝此次请求。",
+            "此操作缺少以下信息：", "。可拒绝此次请求，补充信息后重试。",
             "正在执行…", "执行失败:", "已完成", "用户拒绝了这次操作",
             "文件内容", "任务列表",
             "查到 ", "读取日志 ", "搜索到 ",
@@ -27887,22 +27954,22 @@ let kAiChatTextKeys: [String] = {
             "已取消(终态见「任务中心」)", "核心已下载到本机",
             "已开始下载核心(进度见「任务中心」)", "已开始备份(进度见「任务中心」)",
             // 写路径卡片(`[CCGSL_OP]` / `[CCGSL_PLAN]`;旧「执行期审批卡」的文案随那条协议删除)
-            "需要你确认的操作", "将依次执行 ", "(每一步都会把真实结果回给 AI)。",
-            "其中包含不可撤销的操作,请确认后再执行。", "同意并执行",
+            "需要你确认的操作", "将依次执行 ", "，每一步的执行结果都会发送给 AI。",
+            "部分操作无法撤销，请核对后再执行。", "同意并执行",
             "建服方案", "同意并建服", "核心", "游戏版本", "内存", "预计人数", "附加内容",
             "已取消这次操作,没有执行任何步骤。", "已取消这次建服方案,没有执行任何步骤。",
             "这张卡里没有可执行的步骤,已忽略。", "正在执行操作卡…",
             "以上是这次操作卡的真实执行结果。请据此给出结论:成功就简短总结,失败就说清哪一步失败、下一步该做什么;不要重复执行已经成功的步骤。",
-            "AI 给了一张待确认的卡片,请点「同意并执行」。",
+            "请核对下方操作，确认后执行。",
             "操作「", "」已全部执行完成。", "」部分失败:", "」没有可执行的步骤。",
             "任务被中断(进程退出或被强杀),没有跑完。",
             // 共享账号层(登录 / 凭据 / 额度)
-            "官方服务账号", "登录一次,云存档与 AI 共用同一个账号。", "登录 / 注册",
-            "正在等待浏览器完成登录…", "已登录", "退出登录", "重试获取凭据", "凭据还没就绪",
-            "本月 AI 额度剩余", "额度已用完", "登录成功,官方 AI 服务已开通。",
-            "登录成功,但官方 AI 凭据还没就绪;稍后点「重试获取凭据」。",
-            "已退出登录(本机凭据已清除)。", "登录没有完成:",
-            "已在浏览器中打开登录页,请完成登录…", "登录成功,正在开通官方 AI 服务…",
+            "官方服务账号", "云存档和官方 AI 共用 CCGSL 通行证，登录一次即可。", "登录 / 注册",
+            "正在等待浏览器完成登录…", "已登录", "退出登录", "重试获取凭据", "尚未获取 AI 凭据",
+            "本月 AI 额度剩余", "额度已用完", "已登录，官方 AI 服务可用。",
+            "已登录，暂时无法获取官方 AI 凭据。请稍后选择「重试获取凭据」。",
+            "已退出登录，并清除本机登录凭据。", "登录没有完成:",
+            "已在浏览器中打开登录页,请完成登录…", "已登录，正在获取官方 AI 凭据…",
             "无法打开系统浏览器。请手动访问下面这个地址完成登录:",
             "已取消浏览器登录。", "浏览器登录失败:", "浏览器登录未完成。",
             "回环监听启动失败,无法完成登录。", "回环监听未启动。",
@@ -27916,7 +27983,7 @@ let kAiChatTextKeys: [String] = {
             "官方 AI 凭据获取失败", "官方 AI 凭据获取失败(服务端未开通)。",
             "官方 AI 凭据接口返回的不是 JSON。", "官方 AI 凭据接口没有返回可用的凭据。",
             "配额接口没有返回可解析的 JSON。",
-            "已经登录 CCGSL 通行证,但官方 AI 凭据还没就绪(账号服务暂时取不到);请稍后点「重试获取」,不需要重新登录。",
+            "已登录 CCGSL 通行证，暂时无法获取官方 AI 凭据。请稍后选择「重试获取凭据」，无需重新登录。",
             "「API 地址」里填的是已下线的官方旧地址,该地址已被拒绝使用。官方 AI 服务请登录 CCGSL 通行证后直接使用(无需填写地址);要使用自己的服务商,请把地址改成服务商地址(例如 https://api.deepseek.com)。",
             "检测到一份旧版官方 AI 配置(已下线的地址),已清除该地址与随附凭据并切回官方 AI 服务;如需继续用自己的服务商,请在「设置 → AI 服务器助手」重新填写。",
             "检测到一个旧版内部形状的 AI 凭据,已清除它(它不会被发往任何第三方地址)。",
@@ -27956,7 +28023,7 @@ func aiApprovalCard(tool: String, argsJSON: String) -> AiApprovalCard {
               let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
         parsed = o
     } else {
-        parseProblem = L("这次请求的参数不是有效的 JSON,界面列不出关键信息;建议这一次选择拒绝。")
+        parseProblem = L("操作参数格式无效，无法核对操作内容。建议拒绝此次请求。")
     }
     if let n = parsed["tasks"] as? [Any] {
         parsed["task_count"] = n.count
@@ -28002,7 +28069,7 @@ func aiApprovalCard(tool: String, argsJSON: String) -> AiApprovalCard {
 
     var problem = parseProblem
     if !missing.isEmpty {
-        let line = L("这次请求少了必要信息:") + missing.joined(separator: "、") + L("。可以拒绝,让助手问清楚再试。")
+        let line = L("此操作缺少以下信息：") + missing.joined(separator: "、") + L("。可拒绝此次请求，补充信息后重试。")
         problem = problem.isEmpty ? line : problem + "\n" + line
     }
 
@@ -28425,7 +28492,7 @@ struct AiOpRequestCard: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(L("将依次执行 ") + "\(model.stepCount)" + stepCount(model.stepCount) + L("(每一步都会把真实结果回给 AI)。"))
+            Text(L("将依次执行 ") + "\(model.stepCount)" + stepCount(model.stepCount) + L("，每一步的执行结果都会发送给 AI。"))
                 .font(.system(size: 11)).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(model.steps.enumerated()), id: \.offset) { idx, c in
@@ -28451,7 +28518,7 @@ struct AiOpRequestCard: View {
                 }
             }
             if model.hasDestructive {
-                Text(L("其中包含不可撤销的操作,请确认后再执行。"))
+                Text(L("部分操作无法撤销，请核对后再执行。"))
                     .font(.system(size: 10.5)).foregroundStyle(Design.danger)
             }
             if !model.problem.isEmpty {
@@ -28682,8 +28749,8 @@ func aiQuotaBarModel(effective: AiAccount, passportLoggedIn: Bool,
     m.visible = true
     if effective.virtualKey.isEmpty {
         if passportLoggedIn {
-            m.text = L("已经登录 CCGSL 通行证,但官方 AI 凭据还没就绪(账号服务暂时取不到);"
-                       + "请稍后点「重试获取」,不需要重新登录。")
+            m.text = L("已登录 CCGSL 通行证，暂时无法获取官方 AI 凭据。"
+                       + "请稍后选择「重试获取凭据」，无需重新登录。")
             m.alarm = true
             return m
         }
@@ -28765,8 +28832,8 @@ func aiLoginAffordanceModel(usingOfficial: Bool, presence: AiCredentialPresence,
     case .credentialMissing:
         m.visible = true
         m.button = L("重试获取凭据")
-        m.hint = L("已经登录 CCGSL 通行证,但官方 AI 凭据还没就绪(账号服务暂时取不到);"
-                   + "请稍后点「重试获取」,不需要重新登录。")
+        m.hint = L("已登录 CCGSL 通行证，暂时无法获取官方 AI 凭据。"
+                   + "请稍后选择「重试获取凭据」，无需重新登录。")
         m.actionIsRefetch = true
     }
     // 忙态文案判据(桌面端 K5):**已登录但凭据没取到**时在等的是"重取凭据",不是"登录"。
@@ -28828,14 +28895,14 @@ func aiFailureDialogModel(status: String) -> AiFailureDialogModel {
     var m = AiFailureDialogModel()
     guard !status.isEmpty else { return m }
     m.show = true
-    m.closeButton = L("知道了")
-    let anonNotice = aiTextIsAnonymousNotice(status)
+    m.closeButton = L("关闭")
+    let anonNotice = aiAnonymousNoticeKey(status)
     let quota = aiStatusMatches(status, kAiQuotaExhaustedText)
     m.queued = aiStatusMatches(status, kAiQueuedText)
     m.anonExhausted = aiStatusMatches(status, kAiAnonPoolExhaustedText)
     // 标题选择表(顺序照桌面端)
     if m.queued {
-        m.title = L("公共额度正在排队")
+        m.title = L("公共体验名额已满")
     } else if quota {
         m.title = SettingsPageChrome.AI.failureTitleQuota
     } else if m.anonExhausted {
@@ -28847,14 +28914,13 @@ func aiFailureDialogModel(status: String) -> AiFailureDialogModel {
     if m.queued {
         // 排队:只说"在排队 + 登录不受并发限制"。**没有**「前往设置」。
         m.body = L(kAiQueuedText) + "\n\n" + L(kAiAnonUpgradeButton)
-    } else if anonNotice {
-        // 匿名五句:文案逐字 + "登录是升级出路"那一句。
-        m.body = L(status) + "\n\n" + L(kAiAnonUpgradeButton)
+    } else if let anonNotice {
+        m.body = L(anonNotice)
     } else if quota {
         // 产品定稿那句(+ 桌面端同段的指导句)。
         m.body = L(kAiQuotaExhaustedText) + SettingsPageChrome.AI.accountQuotaTail
     } else {
-        m.body = SettingsPageChrome.AI.genericFailureHead + L("请查看技术详情。") + ")"
+        m.body = SettingsPageChrome.AI.genericFailureHead + "\n\n" + L("请查看技术详情。")
     }
     // 按钮
     if m.queued {
@@ -28989,7 +29055,7 @@ struct AiChatPage: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("AI 开服")).font(.title3).bold()
-                    Text(L("OpenAI 兼容远程 API · 工具名与 Windows 端 MCP 工具一致 · 写操作需你确认"))
+                    Text(L("可查看服务器状态和日志。创建服务器、安装模组等操作需先确认。"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -29064,7 +29130,7 @@ struct AiChatPage: View {
                         if agent.messages.isEmpty {
                             Card {
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Text(L("可以这样问:")).font(.system(size: 12, weight: .semibold))
+                                    Text(L("示例问题")).font(.system(size: 12, weight: .semibold))
                                     Text(L("· 我现在有哪些服务器?哪台在跑?\n· 帮我看看 tests 的日志有没有报错\n· 给 tests 装一个 JEI\n· 用 Paper 1.20.1 建一台叫 demo 的服务器(4G 内存)"))
                                         .font(.system(size: 11)).foregroundStyle(.secondary)
                                 }
@@ -29134,13 +29200,13 @@ struct AiChatPage: View {
                         .controlSize(.small)
                         .buttonStyle(.borderedProminent)
                         .padding(12)
-                        .help(L("跳到最新的消息"))
+                        .help(L("跳转到最新消息"))
                     }
                 }
             }
 
             HStack(spacing: 8) {
-                TextField(L("说点什么…(例如:帮我看看 tests 的日志)"), text: $input)
+                TextField(L("输入问题，例如：查看服务器日志"), text: $input)
                     .textFieldStyle(.roundedBorder)
                     .onSubmit { sendMessage() }
                     .disabled(agent.streaming)
@@ -29149,7 +29215,7 @@ struct AiChatPage: View {
                         Label(L("停止"), systemImage: "stop.fill")
                     }
                     .controlSize(.small)
-                    .help(L("停止这次回答(已经收到的部分会留在对话里)"))
+                    .help(L("停止生成，保留已收到的回答"))
                 } else if agent.runningWriteTask {
                     // 操作卡正在逐步执行时的**取消入口**。没有它,"步骤边界取消"在生产路径上不可达
                     // (旧实现把整段执行同步压在主线程上,取消请求永远没人观察 —— 审计点名的健壮性问题)。
@@ -29213,7 +29279,7 @@ struct AiChatPage: View {
                         Text(migrationNotice).font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        Button(L("知道了")) { migrationNotice = "" }.controlSize(.small)
+                        Button(L("关闭")) { migrationNotice = "" }.controlSize(.small)
                     }
                 }
             }
@@ -29224,9 +29290,9 @@ struct AiChatPage: View {
                     Text(termsNotice).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    Button(L("去填写自己的接口")) { state.page = .settings }
+                    Button(L("配置自备 AI 服务")) { state.page = .settings }
                         .controlSize(.small)
-                    Button(L("知道了")) { termsNotice = "" }.controlSize(.small)
+                    Button(L("关闭")) { termsNotice = "" }.controlSize(.small)
                 }
             }
         }
@@ -29248,15 +29314,15 @@ struct AiChatPage: View {
                 pendingSend = ""
                 input = ""
                 termsNotice = aiTermsDeclinedGuidance()
-            }).appTheme()
+            })
         }
-        .confirmationDialog(L("清空对话?"),
+        .confirmationDialog(L("清空对话？"),
                             isPresented: $clearChatConfirm, titleVisibility: .visible) {
-            Button(L("清空(不可撤销)"), role: .destructive) { agent.clearChat() }
+            Button(L("清空聊天记录"), role: .destructive) { agent.clearChat() }
             Button(L("取消"), role: .cancel) { }
         } message: {
-            Text(L("这会删掉本机保存的全部聊天记录(共 ") + "\(agent.messages.count)"
-                 + L(" 条),删掉就找不回来了。"))
+            Text(L("将删除此 Mac 上保存的全部聊天记录，共 ") + "\(agent.messages.count)"
+                 + L(" 条。此操作无法撤销。"))
         }
         // 链接只放行 https,而且要你点过确认才交给系统打开(与全应用其余对外动作一致)。
         .environment(\.openURL, OpenURLAction { url in
@@ -29264,7 +29330,7 @@ struct AiChatPage: View {
             pendingLink = url.absoluteString
             return .handled
         })
-        .confirmationDialog(L("打开这个链接?"),
+        .confirmationDialog(L("在浏览器中打开此链接？"),
                             isPresented: Binding(get: { pendingLink != nil },
                                                  set: { if !$0 { pendingLink = nil } })) {
             if let link = pendingLink {
@@ -29433,7 +29499,7 @@ struct AiChatPage: View {
 
     private func testConnection() {
         guard !agent.busy else { return }
-        guard !agent.apiKey.isEmpty else { agent.status = L("先填 API Key"); return }
+        guard !agent.apiKey.isEmpty else { agent.status = L("请先填写 API 密钥。"); return }
         let baseURL = agent.baseUrl
         let model = agent.model
         let key = agent.apiKey
@@ -29483,11 +29549,11 @@ struct AiChatPage: View {
                           object["error"] == nil || object["error"] is NSNull,
                           let choices = object["choices"] as? [[String: Any]],
                           choices.first?["message"] is [String: Any] {
-                    agent.status = L("连接正常 ✓ 模型 ") + model + L(" 可用(工具调用已一并验证)")
+                    agent.status = L("已连接。模型 ") + model + L(" 可用，工具调用验证通过。")
                 } else {
                     agent.status = aiBodyLooksLikeWebPage(outcome.body)
                         ? aiWebPageAnswerText()
-                        : L("AI 接口返回的内容不是接口响应(需要 JSON)。请到「设置 → AI」核对 API 地址是否指向 OpenAI 兼容接口。")
+                        : L("AI 服务返回的数据格式无效。请在设置中核对 API 地址，确认服务兼容 OpenAI 接口。")
                     agent.statusDetail = aiDetailLine(http: outcome.http, contentType: "",
                                                       body: outcome.body, contentTypeKnown: false)
                 }
@@ -29692,7 +29758,7 @@ struct SettingsTab: View {
         let json = server.name.withCString { String(cString: ccgsl_server_config_json($0)) }
         guard let d = json.data(using: .utf8),
               var o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else {
-            status = L("读不到原配置,未保存")
+            status = L("无法读取现有配置。更改未保存。")
             return
         }
         o["name"] = name
@@ -29800,14 +29866,14 @@ struct SteamRuntimeLogSheet: View {
                 ScrollView {
                     Text(model.isEmpty ? SteamPageChrome.PageLabels.waiting : model.text)
                         .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.primary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(8)
                         .id("runtimeLogBottom")
                 }
                 .frame(height: 330)
-                .background(Color.black.opacity(0.12))
+                .background(Color(nsColor: .textBackgroundColor))
                 .clipShape(RoundedRectangle(cornerRadius: 5))
                 .onChange(of: model.text) { _, _ in
                     proxy.scrollTo("runtimeLogBottom", anchor: .bottom)
@@ -29877,14 +29943,14 @@ struct DeployProgressSheet: View {
                     ScrollView {
                         Text(s.log.isEmpty ? SteamPageChrome.PageLabels.waiting : s.log)
                             .font(.system(size: 10, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.primary)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(8)
                             .id("deployLogBottom")
                     }
                     .frame(height: 190)
-                    .background(Color.black.opacity(0.12))
+                    .background(Color(nsColor: .textBackgroundColor))
                     .clipShape(RoundedRectangle(cornerRadius: 5))
                     .onChange(of: s.log) { _, _ in
                         proxy.scrollTo("deployLogBottom", anchor: .bottom)
@@ -29982,7 +30048,7 @@ struct TasksPage: View {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("任务中心")).font(.title3).bold()
-                        Text(L("下载队列与下载记录 · 同一时刻只跑一项,其余自动排队"))
+                        Text(L("下载任务按顺序执行，其余任务在队列中等待。"))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -30142,7 +30208,7 @@ struct TasksPage: View {
                     Card {
                         VStack(spacing: 8) {
                             Image(systemName: "tray").font(.system(size: 26)).foregroundStyle(.tertiary)
-                            Text(L("队列为空 · 在「下载中心」点下载会排到这里"))
+                            Text(L("下载队列为空。在「下载中心」开始的下载将显示在此处。"))
                                 .font(.system(size: 12)).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 24)
@@ -30161,7 +30227,7 @@ struct TasksPage: View {
 
                 if records.isEmpty {
                     Card {
-                        Text(L("还没有下载记录(下载完成后会自动登记,并记录文件 MD5)"))
+                        Text(L("暂无下载记录。下载完成后将显示文件及其 MD5 校验值。"))
                             .font(.system(size: 12)).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 14)
                     }
@@ -30455,7 +30521,7 @@ struct MonitorPage: View {
     }
     private var windowLabel: String {
         let all = visibleSeries.flatMap { $0.points }
-        guard let lo = all.map(\.t).min(), let hi = all.map(\.t).max() else { return L("还没有采样数据") }
+        guard let lo = all.map(\.t).min(), let hi = all.map(\.t).max() else { return L("暂无采样数据") }
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
         return "\(f.string(from: lo)) → \(f.string(from: hi))"
     }
@@ -30465,8 +30531,8 @@ struct MonitorPage: View {
             VStack(alignment: .leading, spacing: Design.gridSpacing) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("监控")).font(.title2).bold()
-                    Text(L("全部服务器的总占用(最近 10 分钟),不同服务器用不同颜色折线表示;")
-                         + L("点下方图例可决定某台是否纳入统计。"))
+                    Text(L("图表显示最近 10 分钟的资源占用，不同颜色代表不同服务器。")
+                         + L("选择下方图例可调整参与统计的服务器。"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
@@ -30485,12 +30551,12 @@ struct MonitorPage: View {
                                     .font(.system(size: 10, design: .monospaced))
                                     .foregroundStyle(.secondary)
                             } else {
-                                Text(L("把鼠标移到图上可看某时刻的数值"))
+                                Text(L("将指针移至图表可查看该时刻的数值。"))
                                     .font(.system(size: 10)).foregroundStyle(.tertiary)
                             }
                         }
                         if visibleSeries.isEmpty {
-                            Text(L("还没有服务器在运行 —— 启动任意服务器后这里会出现折线"))
+                            Text(L("暂无运行中的服务器。启动服务器后将显示资源用量。"))
                                 .font(.system(size: 11)).foregroundStyle(.tertiary)
                                 .frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 40)
                         } else {
@@ -30511,7 +30577,7 @@ struct MonitorPage: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text(L("图例")).font(.system(size: 12, weight: .semibold))
-                            Text(L("点一下切换是否纳入统计")).font(.system(size: 10)).foregroundStyle(.tertiary)
+                            Text(L("选择服务器以纳入或排除其数据。")).font(.system(size: 10)).foregroundStyle(.tertiary)
                             Spacer()
                             if !hidden.isEmpty {
                                 Button(L("全部纳入")) { hidden.removeAll() }.controlSize(.small)
@@ -30943,8 +31009,8 @@ struct DownloadPage: View {
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: "sparkles").foregroundStyle(.tint)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(L("新手模式:选一个核心点「下载」")).font(.system(size: 12, weight: .semibold))
-                                Text(L("下完会自动回到新建服务器页,进入简易模式:核心路径与 Java 都替你填好,你只需要起个名字。"))
+                                Text(L("简易配置：选择核心后点击「下载」")).font(.system(size: 12, weight: .semibold))
+                                Text(L("下载完成后将返回「新建服务器」，并自动填写核心路径和 Java。输入服务器名称即可继续。"))
                                     .font(.system(size: 11)).foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -31012,7 +31078,7 @@ struct DownloadPage: View {
                         VStack(spacing: 8) {
                             Image(systemName: "tray").font(.system(size: 24)).foregroundStyle(.tertiary)
                             Text(cores.isEmpty
-                                 ? (emptyNote.isEmpty ? L("还没有取到核心清单,点「刷新」") : emptyNote)
+                                 ? (emptyNote.isEmpty ? L("尚未获取核心列表，请选择「刷新」。") : emptyNote)
                                  : L("没有匹配的核心"))
                                 .font(.system(size: 12)).foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity).padding(.vertical, 22)
@@ -31031,7 +31097,7 @@ struct DownloadPage: View {
                 }
                 if records.isEmpty {
                     Card {
-                        Text(L("还没有下载记录")).font(.system(size: 12)).foregroundStyle(.secondary)
+                        Text(L("暂无下载记录")).font(.system(size: 12)).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
                     }
                 } else {
@@ -31044,7 +31110,7 @@ struct DownloadPage: View {
             .padding(Design.pagePadding)
         }
         .sheet(item: $picking) { core in
-            CoreVersionSheet(state: state, core: core) { picking = nil }.appTheme()
+            CoreVersionSheet(state: state, core: core) { picking = nil }
         }
         .onAppear {
             if !state.presetSearch.isEmpty { search = state.presetSearch }
@@ -31120,7 +31186,7 @@ struct DownloadPage: View {
                         state.page = .create
                     } label: { Label(L("创建服务器"), systemImage: "plus.circle") }
                         .controlSize(.small)
-                        .help(L("用这个核心新建一台服务器"))
+                        .help(L("使用此核心创建服务器"))
                     Button {
                         let path = (state.downloadsDir as NSString).appendingPathComponent(r.name)
                         if FileManager.default.fileExists(atPath: path) {
@@ -31234,7 +31300,7 @@ struct CoreVersionSheet: View {
             if loading {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 20)
             } else if builds.isEmpty {
-                Text(L("没有取到构建(先选游戏版本)")).font(.system(size: 11)).foregroundStyle(.tertiary)
+                Text(L("尚无可用的构建版本。请先选择游戏版本。")).font(.system(size: 11)).foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity).padding(.vertical, 20)
             } else {
                 ScrollView {
@@ -31692,7 +31758,7 @@ func finishLoaderInstall(spec: WizardCoreSpec, serverName: String, javaPath: Str
         }
         let launch = (dir as NSString).appendingPathComponent("fabric-server-launch.jar")
         guard FileManager.default.fileExists(atPath: launch) else {
-            return "Fabric 装完了但没有 fabric-server-launch.jar"
+            return L("Fabric 安装后缺少启动文件 fabric-server-launch.jar。")
         }
         // Fabric 的启动器要目录里有原版 server.jar(实测缺了会报
         // "The Minecraft server .JAR is missing"),装完补一份
@@ -31708,7 +31774,7 @@ func finishLoaderInstall(spec: WizardCoreSpec, serverName: String, javaPath: Str
             }
             defer { try? fm.removeItem(at: scratch) }
             guard installFabricVanillaServer(version: mcFinal, destination: vanilla, scratch: scratch) else {
-                return "Fabric 装好了,但下载原版 server.jar 失败(镜像未命中)"
+                return L("Fabric 已安装，但原版 server.jar 下载失败。请检查镜像连接后重试。")
             }
         }
         if let cd = serverName.withCString({ String(cString: ccgsl_server_config_json($0)) }).data(using: .utf8),
@@ -32011,32 +32077,32 @@ func wizardGuideCards(_ level: CreateLevel) -> [WizardGuideCard] {
     case .type:
         return [
             WizardGuideCard(id: "new-mc", title: "新建我的世界服务器",
-                            desc: "新手模式、老手模式或整合包开服,多种方式任你选择",
+                            desc: "可下载核心、手动配置服务器，或导入整合包。",
                             symbol: "cube.fill", accent: true, action: .level(.mc)),
             WizardGuideCard(id: "steam", title: WizardSteamEntry.title,
                             desc: WizardSteamEntry.desc,
                             symbol: "gamecontroller.fill", accent: true,
                             action: .page(WizardSteamEntry.destination)),
             WizardGuideCard(id: "custom", title: "自定义命令服务器",
-                            desc: "用自己的启动脚本管理任意服务端",
+                            desc: "使用已有启动脚本管理服务端",
                             symbol: "terminal", accent: false,
                             action: .mode(.custom, from: .type)),
             WizardGuideCard(id: "import-folder", title: "导入服务端文件夹",
-                            desc: "已经有服务端?导入后由 CCGSL 代为管理,不复制文件",
+                            desc: "将现有服务端目录添加到 CCGSL，保留原文件位置。",
                             symbol: "folder.badge.plus", accent: false,
                             action: .mode(.importFolder, from: .type)),
         ]
     case .mc:
         return [
-            WizardGuideCard(id: "beginner", title: "新手模式",
-                            desc: "下载核心后自动进入简易开服,核心与 Java 自动填好",
+            WizardGuideCard(id: "beginner", title: "简易配置",
+                            desc: "下载核心后进入简易开服，自动填写核心路径和 Java。",
                             symbol: "sparkles", accent: true, action: .pickCoreFromDownload),
-            WizardGuideCard(id: "advanced", title: "老手模式",
-                            desc: "进阶配置:JVM 参数、编码、内存单位随心调",
+            WizardGuideCard(id: "advanced", title: "高级配置",
+                            desc: "配置 JVM 参数、字符编码和内存单位",
                             symbol: "slider.horizontal.3", accent: false,
                             action: .mode(.advanced, from: .mc)),
             WizardGuideCard(id: "modpack", title: "整合包开服",
-                            desc: "服务端压缩包导入,或客户端整合包智能转服务端",
+                            desc: "导入服务端压缩包，或将客户端整合包转换为服务端。",
                             symbol: "shippingbox", accent: false, action: .level(.pack)),
             WizardGuideCard(id: "bedrock-mc", title: WizardBedrockEntry.mcTitle,
                             desc: WizardBedrockEntry.desc,
@@ -32046,11 +32112,11 @@ func wizardGuideCards(_ level: CreateLevel) -> [WizardGuideCard] {
     case .pack:
         return [
             WizardGuideCard(id: "zip", title: "服务端压缩包开服",
-                            desc: "导入现成的服务端压缩包,解压后直接开服",
+                            desc: "导入并解压现有服务端压缩包。",
                             symbol: "doc.zipper", accent: true,
                             action: .mode(.importZip, from: .pack)),
             WizardGuideCard(id: "client-pack", title: "客户端整合包智能开服",
-                            desc: "客户端整合包自动过滤模组,智能转为可直接开服的服务端",
+                            desc: "自动过滤仅适用于客户端的模组，并生成服务端文件。",
                             symbol: "wand.and.stars", accent: false,
                             action: .modpackImport),
         ]
@@ -32119,15 +32185,15 @@ struct PackManifestPreview: Equatable {
     var clientOnlyCount: Int { files.filter(\.clientOnly).count }
 
     var issue: String {
-        if mcVersion.isEmpty { return L("整合包里没写 Minecraft 版本,无法开服") }
+        if mcVersion.isEmpty { return L("整合包未指定 Minecraft 版本，无法创建服务器。") }
         let t = loaderType.lowercased()
         if t.isEmpty {
-            return L("整合包里没写用哪个加载器,无法开服")
+            return L("整合包未指定模组加载器，无法创建服务器。")
         }
         if t != "fabric" && t != "forge" && t != "neoforge" {
-            return loaderDisplayName(t) + L(" 加载器暂不支持,这个整合包开不了服")
+            return loaderDisplayName(t) + L(" 加载器暂不受支持，无法使用此整合包创建服务器。")
         }
-        if loaderVersion.isEmpty { return L("整合包里没写加载器版本,无法开服") }
+        if loaderVersion.isEmpty { return L("整合包未指定模组加载器版本，无法创建服务器。") }
         return ""
     }
 
@@ -32212,7 +32278,7 @@ func probePack(path: String) -> PackProbe {
        let arr = try? JSONSerialization.jsonObject(with: d) as? [String] { entries = arr }
     if entries.isEmpty {
         return PackProbe(path: path, format: .serverArchive, preview: nil,
-                         issue: L("这个文件不是压缩包,读不出里面的内容"), entryCount: 0)
+                         issue: L("无法读取压缩包内容。请选择可正常打开的压缩包。"), entryCount: 0)
     }
     let format = classifyPackEntries(entries)
     switch format {
@@ -32220,7 +32286,7 @@ func probePack(path: String) -> PackProbe {
         let text = path.withCString { String(cString: ccgsl_zip_read_text($0, "modrinth.index.json")) }
         guard let p = parseModrinthIndex(text) else {
             return PackProbe(path: path, format: format, preview: nil,
-                             issue: L("整合包清单读不出来(文件损坏或格式不对)"), entryCount: entries.count)
+                             issue: L("无法读取整合包清单。文件可能已损坏，或清单格式不受支持。"), entryCount: entries.count)
         }
         return PackProbe(path: path, format: format, preview: p, issue: p.issue,
                          entryCount: entries.count)
@@ -32228,7 +32294,7 @@ func probePack(path: String) -> PackProbe {
         let text = path.withCString { String(cString: ccgsl_zip_read_text($0, "manifest.json")) }
         guard let p = parseCurseForgeManifest(text) else {
             return PackProbe(path: path, format: format, preview: nil,
-                             issue: L("整合包清单读不出来(文件损坏或格式不对)"), entryCount: entries.count)
+                             issue: L("无法读取整合包清单。文件可能已损坏，或清单格式不受支持。"), entryCount: entries.count)
         }
         return PackProbe(path: path, format: format, preview: p, issue: p.issue,
                          entryCount: entries.count)
@@ -32237,7 +32303,7 @@ func probePack(path: String) -> PackProbe {
                          entryCount: entries.count)
     case .serverArchive:
         return PackProbe(path: path, format: format, preview: nil,
-                         issue: L("这个压缩包里没有整合包清单 —— 要开服务端压缩包,请用「服务端压缩包开服」"),
+                         issue: L("压缩包中未找到整合包清单。如需导入服务端压缩包，请选择「服务端压缩包开服」。"),
                          entryCount: entries.count)
     }
 }
@@ -32359,12 +32425,12 @@ struct CreatePage: View {
             }
             .padding(Design.pagePadding)
         }
-        .sheet(isPresented: $showDownloadedCores) { downloadedCoreSheet.appTheme() }
+        .sheet(isPresented: $showDownloadedCores) { downloadedCoreSheet }
         .sheet(isPresented: $modpackSheetShown, onDismiss: { packAcceptEula = false }) {
-            modpackImportSheet.appTheme()
+            modpackImportSheet
         }
         .alert(L("提示"), isPresented: $showAlert) {
-            Button(L("知道了"), role: .cancel) { }
+            Button(L("关闭"), role: .cancel) { }
         } message: { Text(alertMessage) }
         .onChange(of: state.pendingImport, initial: true) { _, request in
             guard let request else { return }
@@ -32471,9 +32537,9 @@ struct CreatePage: View {
     private func modeSubtitle(_ m: CreateMode) -> String {
         switch m {
         case .simple: "简易开服:核心与 Java 已自动填好,填个名字即可创建"
-        case .advanced: "进阶配置:JVM 参数、编码、内存单位随心调"
-        case .importZip: "导入现成的服务端压缩包,解压后直接开服"
-        case .custom: "用你自己的启动脚本(.sh / .command)管理服务端"
+        case .advanced: "配置 JVM 参数、字符编码和内存单位"
+        case .importZip: "导入并解压现有服务端压缩包。"
+        case .custom: "使用已有的 .sh 或 .command 启动脚本管理服务端"
         case .importFolder: "导入已存在的服务端文件夹:不复制文件,CCGSL 只记录目录并代为管理"
         case .bedrock: "基岩版服务端"
         }
@@ -32612,8 +32678,9 @@ struct CreatePage: View {
                     }
                     if !importDetectText.isEmpty {
                         HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: importDetect.isEmpty ? "hourglass" : "checkmark.seal")
-                                .foregroundStyle(importDetect.isEmpty ? Color.secondary : Design.running)
+                            let identified = importDetect["ok"] as? Bool == true
+                            Image(systemName: identified ? "checkmark.seal" : "folder")
+                                .foregroundStyle(identified ? Design.running : Color.secondary)
                             Text(importDetectText).font(.system(size: 11)).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -32738,7 +32805,7 @@ struct CreatePage: View {
                     }
                     .labelsHidden().frame(minWidth: 150)
                     .disabled(bedrockMirror.versions.isEmpty)
-                    .help(L("可选版本来自下载源里真实存在的版本清单,不是程序写死的"))
+                    .help(L("可选版本由当前下载源提供。"))
                     Button {
                         loadBedrockVersions(force: true)
                     } label: {
@@ -33082,7 +33149,7 @@ struct CreatePage: View {
             }
             let entries = downloadedCores()
             if entries.isEmpty {
-                Text(L("还没有下载过核心,请先到「下载中心」下载。"))
+                Text(L("尚未下载核心。请先前往「下载中心」下载。"))
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             } else {
                 ScrollView {
@@ -33178,7 +33245,7 @@ struct CreatePage: View {
         if let d = info.data(using: .utf8),
            let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
            (o["preinstalled"] as? Bool) == true {
-            status = L("识别为 Forge/NeoForge 预装包(创建时解包即可,不需要跑安装器)")
+            status = L("已识别为 Forge/NeoForge 预装包。创建时将自动解压，无需运行安装器。")
             return
         }
         /// zip 双用途识别:先看是不是 Forge 预装包,不是就列出包内根目录 jar 让用户选核心(与桌面端 ApplyPickedCore 一致)。
@@ -33189,36 +33256,39 @@ struct CreatePage: View {
            let arr = try? JSONSerialization.jsonObject(with: d) as? [String] {
             packRootJars = arr
             packChosenJar = arr.first ?? ""
-            status = arr.isEmpty ? L("压缩包里没有根目录 jar") : L("压缩包内有 ") + "\(arr.count)" + L(" 个候选核心")
+            status = arr.isEmpty ? L("压缩包根目录中未找到 JAR 文件") : L("压缩包内有 ") + "\(arr.count)" + L(" 个候选核心")
         } else {
             status = L("压缩包识别失败")
         }
     }
 
     private func detectImportFolder(_ path: String) {
-        importDetectText = "正在识别服务端内容…"
+        importDetectText = L("正在识别服务器文件…")
         importDetect = [:]
         let json = path.withCString { String(cString: ccgsl_detect_server_folder($0)) }
         guard let d = json.data(using: .utf8),
               let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else {
-            importDetectText = "识别失败:返回无法解析"
+            importDetectText = L("无法读取识别结果，请重新选择服务器文件夹。")
             return
         }
         importDetect = o
         let ok = (o["ok"] as? Bool) ?? false
         if !ok {
-            let err = (o["error"] as? String) ?? "根目录没有可识别的核心 jar"
-            importDetectText = "文件夹在,但识别未成功:\(err)。可改用「用文件夹内的脚本」启动方式。"
+            if (o["exists"] as? Bool) == false {
+                importDetectText = L("所选文件夹不存在，请重新选择。")
+                return
+            }
+            let missingCore = L("根目录中未找到可识别的核心 JAR 文件")
+            let err = (o["exists"] as? Bool) == true ? missingCore : (o["error"] as? String ?? missingCore)
+            importDetectText = String(format: L("未能识别服务端。可选择「用文件夹内的脚本」作为启动方式。\n%@"), L(err))
             return
         }
         let core = (o["core_file"] as? String) ?? ""
         let mc = (o["mc_version"] as? String) ?? ""
         let mods = (o["mods"] as? Int) ?? 0
         let plugins = (o["plugins"] as? Int) ?? 0
-        let isMc = path.withCString { _ in 0 }
-        importDetectText = "识别到核心 \(core)\(mc.isEmpty ? "" : "(MC \(mc))")"
-            + " · 模组 \(mods) · 插件 \(plugins)"
-            + (isMc == 0 ? "" : "")
+        let coreLabel = mc.isEmpty ? core : "\(core) (Minecraft \(mc))"
+        importDetectText = String(format: L("已识别核心 %@ · 模组 %ld · 插件 %ld"), coreLabel, mods, plugins)
         if name.isEmpty {
             name = (o["folder_name"] as? String) ?? ((path as NSString).lastPathComponent)
         }
@@ -33517,7 +33587,6 @@ enum ServerTab: String, CaseIterable, Identifiable {
 }
 
 struct ServerWindow: View {
-    @AppStorage("theme") private var themeMode = 0
     @State private var actionMessage = ""
     let server: ServerItem
     @Bindable var state: AppState
@@ -33583,7 +33652,7 @@ struct ServerWindow: View {
                 state.forceKillTarget = ""
             }
         } message: {
-            Text(L("「") + server.name + L("」不会走保存流程,直接结束进程组。")
+            Text(L("「") + server.name + L("」将立即结束服务器进程，跳过存档。")
                  + L("如果服务端正在写存档,可能丢失最后一次保存之后的数据。"))
         }
         .toolbar {
@@ -33597,7 +33666,7 @@ struct ServerWindow: View {
                     Button { state.requestForceKill(server.name) } label: {
                         Label(L("强制关闭"), systemImage: "xmark.octagon")
                     }
-                    .help(L("不等优雅退出,直接结束服务器进程组(可能丢最后一点未保存的数据)"))
+                    .help(L("立即结束服务器进程，未保存的数据可能丢失。"))
                 } else {
                     Button { state.startServer(server.name) } label: {
                         Label(L("启动 "), systemImage: "play.fill")
@@ -33896,7 +33965,7 @@ struct OverviewTab: View {
         do {
             try text.write(toFile: propsPath(), atomically: true, encoding: .utf8)
             propsDirty.removeAll()
-            propsStatus = "已保存(重启服务器后生效)"
+            propsStatus = "已保存。重启服务器后生效。"
         } catch {
             propsStatus = "保存失败:\(error.localizedDescription)"
         }
@@ -33906,7 +33975,7 @@ struct OverviewTab: View {
         let json = server.name.withCString { String(cString: ccgsl_server_config_json($0)) }
         guard let d = json.data(using: .utf8),
               var o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else {
-            propsStatus = L("读不到原配置,未保存"); return
+            propsStatus = L("无法读取现有配置。更改未保存。"); return
         }
         var extra = (o["extra_data"] as? [String: Any]) ?? [:]
         var values = (extra["var_values"] as? [String: Any]) ?? [:]
@@ -33924,7 +33993,7 @@ struct OverviewTab: View {
             return
         }
         propsDirty.removeAll()
-        propsStatus = L("已保存(重启服务器后生效)")
+        propsStatus = L("已保存。重启服务器后生效。")
         state.reload()
     }
     @State private var showPlayers = false
@@ -34044,7 +34113,7 @@ struct OverviewTab: View {
                             Text(L("行为包/资源包 ") + "\(packs.count)" + itemCount(packs.count))
                                 .font(.system(size: 11.5))
                             if packs.isEmpty {
-                                Text(L("未安装附加包(.mcpack / .mcaddon 放进服务器目录即可)")
+                                Text(L("未安装附加包。可将 .mcpack 或 .mcaddon 文件添加到服务器目录。")
                                      + L("—— 也可在「文件」页上传,或让 AI 助手用 "
                                          + "ccgsl.install_addon category=bedrock_addon 自动分流"))
                                     .font(.system(size: 10.5)).foregroundStyle(.secondary)
@@ -34097,7 +34166,7 @@ struct OverviewTab: View {
 // 没有 → 盘上配置文件里真实存在的键(桌面端做法:逐行枚举);都没有 → 一句如实的说明。
 // 内容可能长于卡片固定高度,所以字段区在卡片内部滚动,卡片不被撑高。
                         if configItems.isEmpty {
-                            Text(L("这台服务器还没有可配置的项"))
+                            Text(L("此服务器暂无可用配置项。"))
                                 .font(.system(size: 11.5)).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else {
@@ -34270,7 +34339,7 @@ struct OverviewTab: View {
                             if !container.cpuPercent.isEmpty {
                                 Text("CPU " + container.cpuPercent).font(.system(size: 10)).foregroundStyle(.tertiary)
                             }
-                            Text(L("(container stats:容器用量 / 上限)")).font(.system(size: 9.5)).foregroundStyle(.tertiary)
+                            Text(L("（已用内存 / 内存上限）")).font(.system(size: 9.5)).foregroundStyle(.tertiary)
                         }
                     }
                     GridRow {
@@ -34283,7 +34352,7 @@ struct OverviewTab: View {
                     }
                 }
                 if container.stateText == "exited" || container.stateText.isEmpty {
-                    Text(L("容器没有在运行 —— 点工具栏的「启动」会把容器拉起来(container run --rm -i -t)。"))
+                    Text(L("容器已停止。选择工具栏中的「启动」可启动服务器。"))
                         .font(.system(size: 10)).foregroundStyle(Design.warning)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -34584,7 +34653,7 @@ struct SchedulerTab: View {
                 Card {
                     VStack(spacing: 8) {
                         Image(systemName: "calendar.badge.clock").font(.system(size: 26)).foregroundStyle(.tertiary)
-                        Text(L("还没有计划任务")).font(.system(size: 12)).foregroundStyle(.secondary)
+                        Text(L("暂无计划任务")).font(.system(size: 12)).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 24)
                 }
@@ -34777,7 +34846,7 @@ struct AnalysisTab: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(L("错误分析")).font(.title3).bold()
-                Text(L("读取服务端日志,用 core 的错误识别规则提取问题"))
+                Text(L("扫描服务器日志，列出已识别的问题。"))
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button { scan() } label: { Label(L("重新扫描"), systemImage: "arrow.clockwise") }
@@ -34793,12 +34862,12 @@ struct AnalysisTab: View {
             }
 
             if !scanned {
-                Card { Text(L("点「重新扫描」开始")).font(.system(size: 12)).foregroundStyle(.secondary) }
+                Card { Text(L("选择「重新扫描」以检查日志。")).font(.system(size: 12)).foregroundStyle(.secondary) }
             } else if findings.isEmpty {
                 Card {
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark.seal.fill").foregroundStyle(Design.running)
-                        Text(L("没有识别到已知错误模式(日志:logs/latest.log)"))
+                        Text(L("未在 logs/latest.log 中发现已知错误。"))
                             .font(.system(size: 12))
                     }
                 }
@@ -34819,7 +34888,7 @@ struct AnalysisTab: View {
             Card {
                 VStack(alignment: .leading, spacing: 6) {
                     Label(L("AI 协助排查"), systemImage: "sparkles").font(.system(size: 13, weight: .semibold))
-                    Text(L("把上面的日志与识别结果交给远程 AI(你自己的 API)分析。AI 接入在 M4 完成 —— 走远程 API,不做本地推理。"))
+                    Text(L("如需进一步分析，可复制相关日志，在「AI 开服」中提交给所选 AI 服务。提交前请移除敏感信息。"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -34911,7 +34980,7 @@ struct FilesTab: View {
                     VStack(spacing: 8) {
                         Image(systemName: "folder.badge.questionmark")
                             .font(.system(size: 20)).foregroundStyle(.secondary)
-                        Text(statusText.isEmpty ? L("这个服务器目录里没有可显示的文件") : statusText)
+                        Text(statusText.isEmpty ? L("服务器目录中暂无可预览的文件。") : statusText)
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                         Button(L("重新载入")) { rootLoadFinished = false; Task { await loadRoot() } }
@@ -34937,7 +35006,7 @@ struct FilesTab: View {
                 Spacer()
                 if truncated {
                     Text(L("仅显示前 256 KB")).font(.caption2).foregroundStyle(Design.warning)
-                        .help(L("超过预览上限:完整文件仍在磁盘上,保存会覆盖整份内容,请谨慎"))
+                        .help(L("预览仅显示文件的一部分。保存将覆盖整个文件，请先核对内容。"))
                 }
                 // 「打开文件夹」:选中文件时打开**当前配置文件所在目录**并在访达里选中它;
                 // 没选文件时打开服务器目录。失败(目录被移走等)会写进下面的状态行 ——
@@ -35351,7 +35420,7 @@ struct ConsoleTab: View {
             Card(padding: 10) {
                 HStack(spacing: 8) {
                     Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
-                    TextField(L("输入指令,回车发送 (↑↓ 浏览历史)"), text: $command)
+                    TextField(L("输入指令，按回车键发送（↑↓ 查看历史记录）"), text: $command)
                         .textFieldStyle(.plain).font(.system(size: 12, design: .monospaced))
                         .onSubmit { send() }
                         .onKeyPress(.upArrow) { recall(-1); return .handled }
@@ -35363,7 +35432,7 @@ struct ConsoleTab: View {
                         Text(L("传统")).tag(2)
                     }
                     .labelsHidden().frame(width: 92)
-                    .help(L("指令传输方式:自动按服务端类型选择;RCON 走游戏专属端口;传统走终端输入"))
+                    .help(L("默认根据服务端类型选择发送方式。RCON 使用游戏配置的端口，终端模式使用标准输入。"))
                     Button(L("发送")) { send() }
                     .controlSize(.small)
                     .disabled(!state.isRunning(server.name))
@@ -35374,7 +35443,7 @@ struct ConsoleTab: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Text(L("快捷指令")).font(.system(size: 12, weight: .semibold))
-                        Text(L("点了直接发送到服务器")).font(.system(size: 10)).foregroundStyle(.tertiary)
+                        Text(L("选择指令后将立即发送至服务器。")).font(.system(size: 10)).foregroundStyle(.tertiary)
                         Spacer()
                         Button {
                             state.sendCommand(server.name, consoleSaveCommand(isBedrock: isBedrock))
@@ -35613,119 +35682,118 @@ enum SettingsPageChrome {
     static var categoryTitles: [String] { settingsCategories().map(\.title) }
 
     enum General {
-        static var appearanceNote: String { L("换主题或语言,立即生效。") }
-        static var langNote: String { L("少数还没翻译的条目会显示中文。") }
-        static var startupNote: String { L("开机后自动打开这个软件。") }
+        static var appearanceNote: String { L("外观和语言设置立即生效。") }
+        static var langNote: String { L("未提供译文的内容将以中文显示。") }
+        static var startupNote: String { L("登录 macOS 时自动打开 CCGSL。") }
         static var devMode: String { L("开发者模式（记录详细日志）") }
-        static var devModeHelp: String { L("排查问题时打开:日志更详细,平时可以关掉。") }
+        static var devModeHelp: String { L("启用后会记录详细日志，便于排查问题。") }
         static var title: String { L("通用") }
     }
     enum Servers {
-        static var eulaNote: String { L("新建的服务器自动同意用户协议,省去每台手动点一次。") }
+        static var eulaNote: String { L("启用后，将为新建的 Minecraft 服务器自动接受最终用户许可协议（EULA）。") }
         static var startStop: String { L("启动与停止") }
-        static var stopHelp: String { L("关掉后直接结束进程,存档可能来不及保存。") }
-        static var dirNote: String { L("只影响新建的服务器,已有的留在原处。") }
-        static var backupNote: String { L("只备份存档（主世界、下界、末地）;改位置只影响之后的备份。") }
+        static var stopHelp: String { L("关闭此项将直接结束服务器进程，可能丢失未保存的进度。") }
+        static var dirNote: String { L("此目录仅用于新建服务器。现有服务器的位置保持不变。") }
+        static var backupNote: String { L("备份范围为主世界、下界和末地的存档。更改目录仅影响之后创建的备份。") }
         static var backupSavedTo: String { L("备份会保存到:") }
         static var savedPrefix: String { L("已保存：") }
     }
     enum Download {
-        static var sourceNote: String { L("下载核心、服务端与安装器都走这里选的来源。") }
-        static var sameNameHelp: String { L("再次下载同一个文件时怎么做。") }
+        static var sourceNote: String { L("核心、服务端和安装器均使用所选下载源。") }
+        static var sameNameHelp: String { L("选择目标文件已存在时的处理方式。") }
         static var advanced: String { L("高级") }
         static var threads: String { L("下载线程") }
-        static var threadsHelp: String { L("同时下载的分段数;网络不稳时调小一点。") }
-        static var parallelHelp: String { L("关掉后同一时间只下一个文件。") }
-        static var fastNote: String { L("关掉就走官方来源;海外网络更快。") }
-        static var fastCoreHelp: String { L("国内直连官方来源常常失败,建议保持打开。") }
-        static var fastInstallerHelp: String { L("安装器要从国外仓库拉几十个文件,关掉后国内可能装不上。") }
+        static var threadsHelp: String { L("设置同时下载的分段数。连接不稳定时可减少分段数。") }
+        static var parallelHelp: String { L("关闭后，文件将依次下载。") }
+        static var fastNote: String { L("关闭加速后将使用官方来源。") }
+        static var fastCoreHelp: String { L("无法直连官方来源时，可启用下载加速。") }
+        static var fastInstallerHelp: String { L("安装器需要下载多个依赖文件。无法访问官方仓库时，可启用加速。") }
         static var communityDb: String { L("社区模组库地址（可留空）") }
-        static var communityDbHelp: String { L("留空就用内置地址。") }
+        static var communityDbHelp: String { L("留空时使用默认地址。") }
         static var savedPrefix: String { L("已保存：") }
     }
     enum Console {
         static var display: String { L("显示") }
-        static var clearNote: String { L("停服后自动清空,下一次开服从空白开始。") }
-        static var quickMenuHelp: String { L("控制台右下角那排常用指令按钮。") }
+        static var clearNote: String { L("停服后清空控制台显示，下次启动时仅显示新输出。") }
+        static var quickMenuHelp: String { L("在控制台右下角显示常用指令。") }
         static var encoding: String { L("编码") }
-        static var encodingNote: String { L("服务端输出的字是乱码时,改「输出解码」。") }
-        static var outputHelp: String { L("中文服常见 GBK;新一点的服多用 UTF-8。") }
+        static var encodingNote: String { L("控制台文字显示异常时，请调整「输出解码」。") }
+        static var outputHelp: String { L("请选择服务端使用的编码，常见值为 UTF-8 和 GBK。") }
         static var savedPrefix: String { L("已保存：") }
     }
     enum Create {
-        static var onlyGlobalHelp: String { L("关掉后每台服务器单独保存一份配置。") }
+        static var onlyGlobalHelp: String { L("关闭后，各服务器将分别保存配置。") }
         static var clearTemp: String { L("退出时清空新建页的临时内容") }
-        static var defaultTypeHelp: String { L("打开新建页时先选好这一类核心。") }
-        static var modpackNote: String { L("导入整合包时,把只给客户端用的模组剔掉。") }
+        static var defaultTypeHelp: String { L("打开新建服务器页面时，默认选中此核心类型。") }
+        static var modpackNote: String { L("导入整合包时排除仅适用于客户端的模组。") }
         static var filterCommunityDb: String { L("按社区模组库的判定过滤") }
         static var advanced: String { L("高级") }
-        static var coverNote: String { L("填了就能自动下载游戏封面图,不填也不影响使用。") }
+        static var coverNote: String { L("提供密钥后可自动下载游戏封面。此项为可选。") }
         static var steamGridKey: String { L("封面图服务密钥（可选）") }
-        static var platformNote: String { L("有少数开关是另一套系统的版本才有的功能,这里不提供。") }
         static var savedPrefix: String { L("已保存：") }
     }
     /// 设置页「云存档」分节(F10):自动备份日程 + 保留份数 + 参与服务器 —— **无地址字段**。
     enum Cloud {
         static var title: String { L("自动备份") }
-        static var enable: String { L("按下面的日程在后台自动备份") }
-        static var enableHelp: String { L("备份内容与云端备份列表在「云存档」页。") }
-        static var dailyAt: String { L("每日时间(HH:MM)") }
-        static var dailyAtHelp: String { L("例如 04:00;写过别的格式这次改动不会保存。") }
-        static var interval: String { L("间隔分钟(0 = 只按每日时间)") }
-        static var intervalHelp: String { L("填了间隔就按间隔跑,每日时间不再生效。") }
-        static var keepCount: String { L("保留份数(0 = 不自动清理)") }
-        static var keepCountHelp: String { L("超出份数时自动删掉最旧的。") }
-        static var servers: String { L("参与服务器") }
-        static var serversHelp: String { L("一个都不勾 = 全部服务器。") }
+        static var enable: String { L("启用自动备份") }
+        static var enableHelp: String { L("可在「云存档」中查看备份内容和云端备份。") }
+        static var dailyAt: String { L("每日备份时间") }
+        static var dailyAtHelp: String { L("使用 24 小时制，例如 04:00。") }
+        static var interval: String { L("备份间隔（分钟）") }
+        static var intervalHelp: String { L("设为 0 时按每日时间备份，大于 0 时按间隔备份。") }
+        static var keepCount: String { L("保留备份数") }
+        static var keepCountHelp: String { L("超过上限时自动删除最早的备份。设为 0 可关闭自动清理。") }
+        static var servers: String { L("备份服务器") }
+        static var serversHelp: String { L("未选择时备份全部服务器。") }
         static var lastRun: String { L("上次运行: ") }
-        static var never: String { L("(还没有运行过)") }
+        static var never: String { L("尚未运行") }
         static var nextRun: String { L("下次运行: ") }
         static var refresh: String { L("刷新状态") }
-        static var contentNote: String { L("备份内容按每台服务器卡片上那一份;缺省用推荐值。") }
-        static var invalidTime: String { L("每日时间要写成 HH:MM(例如 04:00);这次改动没有保存。") }
-        static var notLoggedIn: String { L("登录后才能上传到云存档:请先到「云存档」页登录。") }
+        static var contentNote: String { L("自动备份使用各服务器的「备份内容」设置，未配置时使用推荐设置。") }
+        static var invalidTime: String { L("每日备份时间须使用 HH:MM 格式，例如 04:00。设置未保存。") }
+        static var notLoggedIn: String { L("请先在「云存档」中登录后再上传。") }
     }
     enum AI {
-        static var sourceNote: String { L("不填自己的 Key 时用官方服务。") }
+        static var sourceNote: String { L("默认使用 CCGSL 官方 AI 服务。") }
         static var official: String { L("官方服务") }
         static var own: String { L("自备服务") }
         /// 「当前通道」= 只**显示**真实生效的通道(见 `aiEffectiveChannelIsOfficial`)。
         /// 旧实现在这里放的是一排「官方 / 自备」单选按钮,而没有任何代码读它写的那个键 —— 假控件。
         static var channel: String { L("当前通道") }
         /// 面向用户的推荐口径:一句说完好处,不解释原理、不出现内部名词。
-        static var recommendOwn: String { L("推荐填自己的接口地址与 Key:更稳定、不受共享额度限制。") }
+        static var recommendOwn: String { L("使用自备服务时，额度由所选服务商决定。") }
         static var officialUrl: String { L("服务地址") }
-        static var officialHelp: String { L("官方服务由本软件提供,开箱可用,不用自己申请 Key。") }
+        static var officialHelp: String { L("使用 CCGSL 官方服务无需填写 API 密钥。") }
         static var terms: String { L("查看并同意服务条款") }
         static var termsDone: String { L("已同意服务条款") }
-        static var ownNote: String { L("填了 Key 就以这里为准。") }
-        static var ownHelp: String { L("支持任何兼容 OpenAI 接口的服务,例如 DeepSeek、硅基流动。") }
+        static var ownNote: String { L("保存 API 密钥后，AI 请求将使用此服务。") }
+        static var ownHelp: String { L("支持兼容 OpenAI 接口的服务，如 DeepSeek、硅基流动。") }
         static var advanced: String { L("高级") }
         static var savedTerms: String { L("已同意服务条款") }
         /// 「使用流式输出」:默认开,关掉就永远走一次性请求(服务商/代理不吃 SSE 时的安全阀)。
         static var streaming: String { L("使用流式输出（逐字显示回答）") }
         static var streamingHelp: String {
-            L("默认打开:回答会一个字一个字显示。如果服务商或代理不支持,关掉它就会改成一次性拿到整段回答。")
+            L("流式输出会逐步显示回答。如果服务商或代理不支持，可关闭此项，等待完整回答。")
         }
         static var streamingFailedNote: String {
             L("（关掉后不再尝试流式,能避开不支持流式的服务商）")
         }
         // ---- 官方服务账号(共享账号层:云存档 / AI 共用一次登录)----
         static var accountTitle: String { L("官方服务账号") }
-        static var accountNote: String { L("登录一次,云存档与 AI 共用同一个账号。") }
+        static var accountNote: String { L("云存档和官方 AI 共用 CCGSL 通行证，登录一次即可。") }
         static var loginButton: String { L("登录 / 注册") }
         static var loginWorking: String { L("正在等待浏览器完成登录…") }
-        static var loginAlreadyWaiting: String { L("已有一次登录正在等待，请回到已打开的浏览器登录页。") }
-        static var loginPendingCredential: String { L("登录成功,正在开通官方 AI 服务…") }
+        static var loginAlreadyWaiting: String { L("登录已在浏览器中开始，请返回该页面完成登录。") }
+        static var loginPendingCredential: String { L("已登录，正在获取官方 AI 凭据…") }
         static var loggedIn: String { L("已登录") }
         static var logout: String { L("退出登录") }
         static var retryCredential: String { L("重试获取凭据") }
-        static var credentialMissing: String { L("凭据还没就绪") }
+        static var credentialMissing: String { L("尚未获取 AI 凭据") }
         static var quotaRemaining: String { L("本月 AI 额度剩余") }
         static var quotaExhaustedLabel: String { failureTitleQuota }
-        static var loginOk: String { L("登录成功,官方 AI 服务已开通。") }
-        static var loginOkNoCredential: String { L("登录成功,但官方 AI 凭据还没就绪;稍后点「重试获取凭据」。") }
-        static var loggedOut: String { L("已退出登录(本机凭据已清除)。") }
+        static var loginOk: String { L("已登录，官方 AI 服务可用。") }
+        static var loginOkNoCredential: String { L("已登录，暂时无法获取官方 AI 凭据。请稍后选择「重试获取凭据」。") }
+        static var loggedOut: String { L("已退出登录，并清除本机登录凭据。") }
         static var loginFailed: String { L("登录没有完成:") }
         // ---- 免登录(公共池)+ 排队:AI 开服页的额度条 / 登录条 / 两个弹窗(round 3)----
         /// 额度条上"还没凭据"时的那句(与桌面端 `ApplyAiQuota` 的未登录分支同源)。
@@ -35734,24 +35802,24 @@ enum SettingsPageChrome {
               + "也可以登录 CCGSL 通行证获得你账号自己的额度,且不受并发限制。")
         }
         /// 排队(429 + concurrency_limit_exceeded)时的那句 —— 排队不是失败。
-        static var queuedLabel: String { L("公共额度正在排队") }
+        static var queuedLabel: String { L("公共体验名额已满") }
         static var poolExhaustedLabel: String { L("公共体验额度已用完") }
-        static var upgradeDialogTitle: String { L("登录后可获得你自己的额度") }
+        static var upgradeDialogTitle: String { L("登录后可获得个人额度") }
         static var upgradeDialogBody: String {
-            L("你现在使用的是公共体验额度(多人共享,最多 2 人同时使用,其他人排队)。"
-              + "登录 CCGSL 通行证后,可获得你账号自己的每月 ¥10 额度,且不受并发限制。"
-              + "登录在系统浏览器里完成(这里会自动等待,最多 180 秒)。")
+            L("当前使用公共体验额度，最多支持 2 人同时使用，其他请求将排队。"
+              + "登录 CCGSL 通行证后，每月可使用 ¥10 个人额度，不受公共体验的并发限制。"
+              + "请在系统浏览器中完成登录。应用会等待 3 分钟。")
         }
         static var upgradeDialogClose: String { L("继续免登录使用") }
         static var loginDialogTitle: String { L("需要登录 CCGSL 通行证") }
         static var loginDialogBody: String {
-            L("官方 AI 服务由 CCGSL 通行证账号开通:登录后会自动为你的账号开通官方 AI 服务,"
-              + "每月获得 ¥10 个人额度。登录在系统浏览器里完成(这里会自动等待,最多 180 秒)。")
+            L("登录 CCGSL 通行证后即可使用官方 AI 服务，"
+              + "每月可使用 ¥10 个人额度。请在系统浏览器中完成登录，应用会等待 3 分钟。")
         }
         static var loginDialogClose: String { L("稍后") }
         /// 失败弹窗的**四个标题**(桌面端 `showAiFailureDialog` 的选择表,优先级相同):
         /// 排队 > 账号额度用尽 > 公共额度用尽 > 其它。
-        static var failureTitleQueued: String { L("公共额度正在排队") }
+        static var failureTitleQueued: String { L("公共体验名额已满") }
         static var failureTitleQuota: String { L("本月 AI 额度已用完") }
         static var failureTitleAnonExhausted: String { L("公共体验额度已用完") }
         static var failureTitleNotice: String { L("官方 AI 服务器提示") }
@@ -35762,28 +35830,28 @@ enum SettingsPageChrome {
         }
         /// 其它官方失败的正文头(桌面端逐字;后面接错误详情)。
         static var genericFailureHead: String {
-            L("因官方服务器算力问题,如需解决高难度问题以及想要获取更快的响应速度,"
-              + "建议前往设置页面填写您获取到的第三方 OpenAI 信息。\n\n(错误详情: ")
+            L("官方 AI 服务未能完成请求。"
+              + "请稍后重试，或在设置中改用自备 AI 服务。")
         }
         static var goSettings: String { L("前往设置") }
-        static var okButton: String { L("知道了") }
+        static var okButton: String { L("关闭") }
         static var refetching: String { L("正在重新获取官方 AI 凭据…") }
     }
     enum About {
         static var version: String { L("版本") }
         static var update: String { L("更新") }
         static var checkUpdate: String { L("检查更新") }
-        static var updateHelp: String { L("连不上或没有新版本时会在这里说明。") }
+        static var updateHelp: String { L("这里显示最近一次更新检查的结果。") }
         static var manifest: String { L("更新地址（可选，留空即从项目发行版获取）") }
-        static var noAddressHint: String { L("留空即从项目官方发行版获取更新,不用自己填地址。") }
+        static var noAddressHint: String { L("留空时使用官方更新源。") }
         static var releaseNotes: String { L("发行说明") }
-        static var releaseNotesEmpty: String { L("这次发行没有写说明。") }
+        static var releaseNotesEmpty: String { L("此版本未提供发行说明。") }
         static var advanced: String { L("高级") }
         static var arch: String { L("处理器架构") }
         static var dataLocation: String { L("数据存放位置") }
         static var feedback: String { L("问题反馈") }
-        static var feedbackNote: String { L("报告只留在本机,不会自动上传。") }
-        static var feedbackHelp: String { L("点「打开反馈页面」把报告发到项目主页,正文已去掉个人信息。") }
+        static var feedbackNote: String { L("反馈报告保存在本机，仅在手动提交后发送。") }
+        static var feedbackHelp: String { L("可复制已脱敏的报告，在反馈页面核对后提交。") }
         static var copied: String { L("已复制到剪贴板") }
         static var noneToCopy: String { L("没有待反馈报告") }
         static var cleared: String { L("已清空") }
@@ -35796,7 +35864,7 @@ enum SettingsPageChrome {
            L("开服行为"), General.appearanceNote, General.langNote, General.startupNote,
            General.devModeHelp,
            L("自动接受 Minecraft EULA"), L("启动器启动时自动开启服务器"),
-           L("启动后自动运行上次那台服务器"), L("服务器崩溃后自动重启"),
+           L("启动后自动运行上次使用的服务器"), L("服务器崩溃后自动重启"),
            L("停止时先发送停止指令"), L("服务器目录"), L("留空 = 默认位置"),
            L("选择…"), L("保存"), L("恢复默认"), L("打开文件夹"), L("备份"),
            Servers.eulaNote, Servers.startStop, Servers.stopHelp, Servers.dirNote,
@@ -35806,9 +35874,9 @@ enum SettingsPageChrome {
            Download.sourceNote, Download.sameNameHelp, Download.advanced,
            Download.threads, Download.threadsHelp, Download.parallelHelp,
            L("强制并行下载"), L("下载加速"), Download.fastNote,
-           L("核心与服务端走国内加速源"), Download.fastCoreHelp,
-           L("安装 Forge 时走国内加速源"), L("安装 NeoForge 时走国内加速源"),
-           L("导入整合包时走国内加速源"), Download.fastInstallerHelp,
+           L("使用国内镜像下载核心和服务端"), Download.fastCoreHelp,
+           L("使用国内镜像安装 Forge"), L("使用国内镜像安装 NeoForge"),
+           L("导入整合包时使用国内镜像"), Download.fastInstallerHelp,
            Download.communityDb, Download.communityDbHelp, Download.savedPrefix,
            Console.display, Console.clearNote, L("服务器停止时清空控制台"),
            L("显示快捷指令菜单"), Console.quickMenuHelp, Console.encoding,
@@ -35818,7 +35886,7 @@ enum SettingsPageChrome {
            Create.clearTemp, L("新建时默认核心类型"), Create.defaultTypeHelp,
            L("导入整合包"), Create.modpackNote, Create.filterCommunityDb,
            L("按文件校验值过滤"), L("按社区模组库条目过滤"), L("过滤界面类模组"),
-           Create.advanced, Create.coverNote, Create.steamGridKey, Create.platformNote,
+           Create.advanced, Create.coverNote, Create.steamGridKey,
            Create.savedPrefix,
            L("AI 服务"), AI.sourceNote, AI.channel, AI.official, AI.own, AI.officialUrl, AI.officialHelp,
            AI.terms, AI.termsDone, L("自备服务（可选）"), AI.ownNote, AI.ownHelp,
@@ -35843,7 +35911,6 @@ enum SettingsPageChrome {
     static var mentionsInternalJargon: Bool { !internalJargonHits.isEmpty }
 }
 struct SettingsPage: View {
-    @AppStorage("theme") private var themeMode = 0
     @AppStorage("langTick") private var langTick = 0
 
     var body: some View {
@@ -35852,7 +35919,7 @@ struct SettingsPage: View {
             VStack(alignment: .leading, spacing: Design.gridSpacing) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("设置")).font(.title2).bold()
-                    Text(L("分成几类放在左边;⌘, 也能打开同一套设置"))
+                    Text(L("选择左侧分类查看设置。按 ⌘, 可打开独立设置窗口。"))
                         .font(.system(size: 11.5)).foregroundStyle(.secondary)
                 }
                 SettingsTabs()
@@ -35860,16 +35927,7 @@ struct SettingsPage: View {
             .frame(maxWidth: 900, alignment: .leading)
             .padding(Design.pagePadding)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .appTheme()
         }
-    }
-}
-
-struct SettingsScene: View {
-    @AppStorage("theme") private var themeMode = 0
-    var body: some View {
-        SettingsTabs()
-            .appTheme()
     }
 }
 
@@ -35901,8 +35959,8 @@ struct SettingsTabs: View {
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 7)
-                            .fill(selected == c.id ? Color.accentColor.opacity(0.85) : .clear))
-                        .foregroundStyle(selected == c.id ? Color.white : Color.primary)
+                            .fill(selected == c.id ? Color(nsColor: .selectedContentBackgroundColor) : .clear))
+                        .foregroundStyle(selected == c.id ? Color(nsColor: .alternateSelectedControlTextColor) : .primary)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -36026,7 +36084,7 @@ struct SettingsGeneralPane: View {
                     let err = setLoginItem(v)
                     loginOn = loginItemEnabled()
                     loginNote = err.isEmpty
-                        ? (loginOn ? L("已加入登录项,下次登录会自动打开。") : L("已从登录项移除。"))
+                        ? (loginOn ? L("已添加到登录项，CCGSL 将在下次登录时自动打开。") : L("已从登录项移除。"))
                         : err
                 }))
             Toggle(SettingsPageChrome.General.devMode, isOn: $devMode)
@@ -36061,7 +36119,7 @@ struct SettingsServersPane: View {
         SettingsGroup(title: SettingsPageChrome.Servers.startStop) {
             Toggle(L("启动器启动时自动开启服务器"), isOn: $autoStart)
                 .onChange(of: autoStart) { _, v in cfgSet("Server", "autoStartServers", v); flash("开机自启") }
-            Toggle(L("启动后自动运行上次那台服务器"), isOn: $autoLast)
+            Toggle(L("启动后自动运行上次使用的服务器"), isOn: $autoLast)
                 .onChange(of: autoLast) { _, v in cfgSet("Server", "autoRunLastServer", v); flash("自动运行上次") }
             Toggle(L("服务器崩溃后自动重启"), isOn: $restartCrash)
                 .onChange(of: restartCrash) { _, v in cfgSet("Server", "restartServerWhenCrashed", v); flash("崩溃自动重启") }
@@ -36178,16 +36236,16 @@ struct SettingsDownloadPane: View {
             }
         }
         SettingsGroup(title: L("下载加速"), note: SettingsPageChrome.Download.fastNote) {
-            Toggle(L("核心与服务端走国内加速源"), isOn: $fastCore)
+            Toggle(L("使用国内镜像下载核心和服务端"), isOn: $fastCore)
                 .onChange(of: fastCore) { _, v in cfgSet("Download", "useBMCLAPI", v); flash("核心加速") }
                 .help(SettingsPageChrome.Download.fastCoreHelp)
-            Toggle(L("安装 Forge 时走国内加速源"), isOn: $fastForge)
+            Toggle(L("使用国内镜像安装 Forge"), isOn: $fastForge)
                 .onChange(of: fastForge) { _, v in cfgSet("Download", "useBMCLAPIForForge", v); flash("Forge 加速") }
                 .help(SettingsPageChrome.Download.fastInstallerHelp)
-            Toggle(L("安装 NeoForge 时走国内加速源"), isOn: $fastNeo)
+            Toggle(L("使用国内镜像安装 NeoForge"), isOn: $fastNeo)
                 .onChange(of: fastNeo) { _, v in cfgSet("Download", "useBMCLAPIForNeoForge", v); flash("NeoForge 加速") }
                 .help(SettingsPageChrome.Download.fastInstallerHelp)
-            Toggle(L("导入整合包时走国内加速源"), isOn: $fastPack)
+            Toggle(L("导入整合包时使用国内镜像"), isOn: $fastPack)
                 .onChange(of: fastPack) { _, v in cfgSet("ModpackConverter", "MirrorBmclapi", v); flash("整合包加速") }
             HStack(spacing: 8) {
                 TextField(SettingsPageChrome.Download.communityDb, text: $communityDb)
@@ -36303,8 +36361,6 @@ struct SettingsCreatePane: View {
                     .controlSize(.small)
             }
         }
-        Text(SettingsPageChrome.Create.platformNote)
-            .font(.system(size: 11)).foregroundStyle(.tertiary)
         SettingsSavedNote(what: saved)
     }
 
@@ -36406,7 +36462,7 @@ struct SettingsAIPane: View {
             }, onReject: {
                 gAiTermsDeclinedThisRun = true
                 termsSheetShown = false
-            }).appTheme()
+            })
         }
         if official { officialAccountSettings }
         SettingsGroup(title: L("自备服务（可选）"), note: SettingsPageChrome.AI.ownNote) {
@@ -40004,7 +40060,7 @@ private func crashTest(kind: String, extra: [String] = []) -> Never {
         let titles = alert.buttons.map { $0.title }
         print("  标题: \(alert.messageText)")
         print("  按钮: \(titles.joined(separator: " / "))")
-        let wantButtons = ["打开反馈页面", "复制报告", "打开日志目录", "关闭"]
+        let wantButtons = [L("打开反馈页面"), L("复制报告"), L("在访达中查看"), L("关闭")]
         let buttonsOK = titles == wantButtons
         print("  按钮齐全且顺序正确: " + (buttonsOK ? "✓" : "✗"))
         let bodyShown = (alert.accessoryView as? NSScrollView)?.documentView as? NSTextView
@@ -40438,7 +40494,7 @@ private func updateTest(manifestURL: String, current: String, expect: String) ->
     let bad = checkForUpdate(manifestURL: "http://127.0.0.1:59998/x.json", current: current)
     print("  坏地址(端口没人监听): \(bad.status) · 诊断 \(bad.detail)")
     check("坏地址报的是具体原因(连接被拒绝),不是「网络不通」这种空话",
-          bad.status.contains("连接被拒绝"), bad.status)
+          bad.status.contains("无法连接下载服务器"), bad.status)
     check("坏地址的 curl 错误码进了 tooltip", bad.detail.contains("curl=7"), bad.detail)
 
     // MARK: 纯函数断言(不发网络,构造报文;覆盖下载地址规则与失败分类的每个分支)
@@ -40547,12 +40603,12 @@ private func updateTest(manifestURL: String, current: String, expect: String) ->
         .init(name: "空发行版列表 → 还没发布", json: "{\"releases\":[],\"count\":0}",
               want: "项目还没有发布任何版本。"),
         .init(name: "不是 JSON(网页) → 内容不是列表", json: "<!DOCTYPE html><html>登录</html>",
-              want: "对方返回的内容不是发行版列表。"),
+              want: "更新服务返回的发行版列表格式无效。"),
         .init(name: "JSON 但不是列表 → 内容不是列表", json: "{\"ok\":true}",
-              want: "对方返回的内容不是发行版列表。"),
+              want: "更新服务返回的发行版列表格式无效。"),
         .init(name: "列表里没有版本号 → 明说", json: "{\"releases\":[{\"tag\":{\"name\":\"\"}}]}",
               want: "发行版列表里没有版本号。"),
-        .init(name: "空串 → 内容不是列表", json: "", want: "对方返回的内容不是发行版列表。"),
+        .init(name: "空串 → 内容不是列表", json: "", want: "更新服务返回的发行版列表格式无效。"),
     ]
     for c in badCases {
         let o = parse(c.json)
@@ -40568,15 +40624,15 @@ private func updateTest(manifestURL: String, current: String, expect: String) ->
           "empty / notList / noVersion")
     // 限流 403 必须和「没权限 / 地址不存在」分开说
     check("★403/429 → 说「访问太频繁,过几分钟再试」",
-          updateRepoHTTPFailureText(403).contains("访问得太频繁")
-          && updateRepoHTTPFailureText(429).contains("访问得太频繁"),
+          updateRepoHTTPFailureText(403).contains("限制请求")
+          && updateRepoHTTPFailureText(429).contains("限制请求"),
           updateRepoHTTPFailureText(403))
     check("★403 与 404 的原因必须不同(限流 ≠ 地址不存在)",
           updateRepoHTTPFailureText(403) != updateRepoHTTPFailureText(404)
-          && updateRepoHTTPFailureText(404).contains("没找到"),
+          && updateRepoHTTPFailureText(404).contains("未找到"),
           updateRepoHTTPFailureText(404))
     check("★5xx 说有错、4xx 说被拒(都带对方返回的码)",
-          updateRepoHTTPFailureText(503).contains("服务器出错了")
+          updateRepoHTTPFailureText(503).contains("服务器出错")
           && updateRepoHTTPFailureText(503).contains("503")
           && updateRepoHTTPFailureText(400).contains("拒绝") ,
           updateRepoHTTPFailureText(503))
@@ -41307,8 +41363,8 @@ private func aiToolsTest(server: String) -> Never {
     // 备份与界面按钮一样交给任务中心的备份卡(后台线程)跑:判据是"卡起来了 + 等到收尾成功",不是同步返回的那句话。
     let savesOut = agent.execute(name: "ccgsl.backup_server_saves",
         argsJSON: "{\"name\":\"\(tmp)\"}")
-    print("  \(savesOut.contains("没有找到存档") ? "✓" : "✗") backup_server_saves(无存档时如实说明): \(savesOut.prefix(80))")
-    if !savesOut.contains("没有找到存档") { ok = false }
+    print("  \(savesOut.contains("未找到世界存档目录") ? "✓" : "✗") backup_server_saves(无存档时如实说明): \(savesOut.prefix(80))")
+    if !savesOut.contains("未找到世界存档目录") { ok = false }
     checkTextContains("recommend_addons", agent.execute(name: "ccgsl.recommend_addons",
         argsJSON: "{\"name\":\"\(tmp)\",\"count\":3}"), "找不到服务器")
     checkTextContains("get_steam_deploy_status", agent.execute(name: "ccgsl.get_steam_deploy_status", argsJSON: "{}"), "失败")
@@ -43137,7 +43193,7 @@ private func aiParityTest(mockBase: String) -> Never {
     check("B · 402 ⇒ **恰好 1 次尝试**(额度用尽是确定状态,一次都不重试)",
           mockRequests(base).count == 1, "\(mockRequests(base).count) 次")
     check("B · 402 显示本月额度已用完",
-          offQ.status == "本月 AI 额度已用完，请配置自己的 API 以继续使用 Agent。",
+          offQ.status == "本月个人 AI 额度已用完。可在设置中改用自备 AI 服务。",
           offQ.status)
     check("B · 额度用尽被**落盘**(重启后仍能拦住)",
           AiAccountStore.load().exhausted, "exhausted=\(AiAccountStore.load().exhausted)")
@@ -43147,7 +43203,7 @@ private func aiParityTest(mockBase: String) -> Never {
     check("B · 额度用尽后再发 ⇒ **新对话在发包前就被拦住**(mock 零请求)",
           mockRequests(base).isEmpty, "请求数=\(mockRequests(base).count)")
     check("B · 拦截文案同样是那句额度文案(E5)",
-          offQ2.status == "本月 AI 额度已用完，请配置自己的 API 以继续使用 Agent。", offQ2.status)
+          offQ2.status == "本月个人 AI 额度已用完。可在设置中改用自备 AI 服务。", offQ2.status)
     // 已登录但凭据没取到 ⇒ 另一句文案(不引导重新登录)
     _ = AiAccountStore.clear()
     let credMissing = aiAdmissionTextFor(block: aiAdmissionBlockOf(
@@ -43164,7 +43220,7 @@ private func aiParityTest(mockBase: String) -> Never {
         passportLoggedIn: false, blocksNewChat: false, baseUrl: base)
     check("B · 三态准入文案分得开:未登录引导登录 / 已登录但凭据没取到引导重试",
           credMissing != nil && upgrade != nil && credMissing != upgrade
-          && upgrade!.contains("未登录也可以直接使用官方 AI 服务") && credMissing!.contains("重试获取"),
+          && upgrade!.contains("未登录时使用公共体验额度") && credMissing!.contains("重试获取"),
           "两句互不相同")
     check("B · 未登录 + 公共池凭据就绪 ⇒ **放行**(准入结论 .none,文案 nil)",
           anonWorkingBlock == .none
@@ -43617,7 +43673,7 @@ private func aiParityTest(mockBase: String) -> Never {
           b3stub.count == 2 && mockRequests(base).isEmpty,
           "执行 \(b3stub.count) 步 · 请求 \(mockRequests(base).count) 个")
     check("B3 · 拒绝文案就是那句额度文案(与 send() 那道门同一份判据)",
-          b3.status == "本月 AI 额度已用完，请配置自己的 API 以继续使用 Agent。", b3.status)
+          b3.status == "本月个人 AI 额度已用完。可在设置中改用自备 AI 服务。", b3.status)
     check("B3 · 技术详情记的是**在 dispatch 上被拒**(不是 send)",
           b3.statusDetail.hasPrefix("refused at dispatch"), b3.statusDetail.prefix(40).description)
     // 清理:凭据与通道覆盖都不留到后面的判据里。
@@ -43935,25 +43991,30 @@ private func aiParityTest(mockBase: String) -> Never {
           && !aiTextIsAnonymousNotice(kAiAnonPreparingText)
           && !aiTextIsAnonymousNotice(kAiQuotaExhaustedText),
           "5 句 + 3 个负用例")
+    check("R2 · 旧版中英文状态保留分类，弹窗显示当前文案",
+          legacyAIStatusKeys.count == 7 && legacyAIStatusKeys.allSatisfy { key, previous in
+              guard let savedEnglish = kEnTable[previous] else { return false }
+              return [previous, savedEnglish].allSatisfy { saved in
+                  aiStatusMatches(saved, key) && aiFailureDialogModel(status: saved).body == aiFailureDialogModel(status: key).body
+              }
+          }, "7 类旧状态，各验证两种语言")
     check("R2 · 个人月额度与公共池用尽提示分开",
           aiQuotaTerminalTextFor(anonymousCredential: true) == kAiAnonPoolExhaustedText
           && aiQuotaTerminalTextFor(anonymousCredential: false) == kAiQuotaExhaustedText
-          && kAiQuotaExhaustedText == "本月 AI 额度已用完，请配置自己的 API 以继续使用 Agent。"
-          && kAiQueuedText == "前方还有人在使用公共额度,正在排队,请稍候…",
+          && kAiQuotaExhaustedText == "本月个人 AI 额度已用完。可在设置中改用自备 AI 服务。"
+          && kAiQueuedText == "公共体验名额已满，请稍后重新发送。",
           "两句分开")
     check("R2 · 公共池与个人月额度使用各自的文案",
-          kAiAnonPoolBarLabel == "公共体验额度(多人共享):所有人共用同一份额度,别人在用时会变少;"
-              + "最多 2 人同时使用,其他人排队。"
-          && kAiAnonUpgradeButton == "登录后每月领 ¥10,且不限并发"
-          && kAiAnonPoolExhaustedText.hasPrefix("今天的公共体验额度已用完(多人共享,可能被别人用完)。")
-          && kAiAnonPoolExhaustedText.contains("每个账号每月有自己的额度")
-          && kAiAnonPoolExhaustedText.hasSuffix("公共额度每天 00:00 重置。")
-          && kAiAnonPoolDegradedText.hasPrefix("官方 AI 服务当前额度不足,暂时无法使用")
-          && kAiAnonDisabledText.hasPrefix("官方 AI 服务的免登录体验当前未开放。")
+          kAiAnonPoolBarLabel.contains("最多 2 人") && kAiAnonPoolBarLabel.contains("排队")
+          && kAiAnonUpgradeButton == "登录获取每月 ¥10 个人额度"
+          && kAiAnonPoolExhaustedText.contains("每日 00:00 重置")
+          && kAiAnonPoolExhaustedText.contains("个人月度额度")
+          && kAiAnonPoolDegradedText.contains("额度不足") && !kAiAnonPoolDegradedText.contains("登录")
+          && kAiAnonDisabledText.contains("暂未开放") && kAiAnonDisabledText.contains("登录")
           && kAiAnonUnavailableText.hasPrefix("官方 AI 服务暂时不可用")
-          && kAiAnonThrottledText == "获取免登录体验凭据太频繁了,请稍等一会儿再试。"
-          && kAiAnonPreparingText == "正在获取官方 AI 服务的免登录体验凭据,请稍候再发送一次。",
-          "8 条逐字命中")
+          && kAiAnonThrottledText.contains("请求过于频繁")
+          && kAiAnonPreparingText.contains("正在准备公共体验"),
+          "公共体验与个人额度提示分别匹配对应状态")
 
     print("\n== R3 分类与界面模型(排队=进度、失败弹窗不劝匿名用户配 API) ==")
     check("R3 · 429 + concurrency_limit_exceeded ⇒ .queued;**裸 429 / rate_limit_exceeded 仍是 clientError**",
@@ -43971,7 +44032,7 @@ private func aiParityTest(mockBase: String) -> Never {
             let d = aiLoginDialogModel(need: m.need)
             return m.visible && m.need == .anonymous && m.button == kAiAnonUpgradeButton
                 && d.upgradeVariant && d.closeButton == "继续免登录使用"
-                && d.body.contains("每月 ¥10") && !d.body.contains("每天 ¥10")
+                && d.body.contains("每月可使用 ¥10") && !d.body.contains("每天 ¥10")
                 && m.hint == kAiAnonPoolBarLabel }(),
           "Anonymous ⇒ 升级入口 + 升级版弹窗")
     check("R3 · 界面模型:已登录但凭据没取到 ⇒ 按钮是「重试获取凭据」,忙态说“正在重新获取”",
@@ -44006,7 +44067,7 @@ private func aiParityTest(mockBase: String) -> Never {
             let anon = aiFailureDialogModel(status: kAiAnonPoolExhaustedText)
             let other = aiFailureDialogModel(status: "AI 服务返回了无法识别的错误(详细原因已写入日志),请稍后重试。")
             let smooth = aiFailureDialogModel(status: "")
-            return q.title == "公共额度正在排队" && acct.title == "本月 AI 额度已用完"
+            return q.title == "公共体验名额已满" && acct.title == "本月 AI 额度已用完"
                 && anon.title == "公共体验额度已用完" && other.title == "官方 AI 服务器提示"
                 && !smooth.show }(),
           "四个标题分别命中")
@@ -44016,16 +44077,16 @@ private func aiParityTest(mockBase: String) -> Never {
             return aiFailureDialogModel(status: personal).primaryAction == .goSettings
                 && aiFailureDialogModel(status: shared).primaryAction == .browserLogin }(),
           "个人额度 → 设置；公共额度 → 登录")
-    check("R3 · 失败弹窗正文:排队/匿名都追加「\(kAiAnonUpgradeButton)」;账号额度带指导句;"
+    check("R3 · 失败弹窗正文:排队提示可登录，服务额度不足时不追加「\(kAiAnonUpgradeButton)」;账号额度带指导句;"
           + "其它引导用户查看技术详情",
           { let q = aiFailureDialogModel(status: kAiQueuedText)
             let anon = aiFailureDialogModel(status: kAiAnonPoolDegradedText)
             let acct = aiFailureDialogModel(status: kAiQuotaExhaustedText)
             let other = aiFailureDialogModel(status: "whatever")
             return q.body.contains(kAiAnonUpgradeButton)
-                && anon.body.contains(kAiAnonPoolDegradedText) && anon.body.contains(kAiAnonUpgradeButton)
+                && anon.body == kAiAnonPoolDegradedText && !anon.body.contains("登录")
                 && acct.body.hasPrefix(kAiQuotaExhaustedText) && acct.body.contains("每月刷新")
-                && other.body.contains("(错误详情: ") && other.body.hasSuffix(")") }(),
+                && other.body.contains(SettingsPageChrome.AI.genericFailureHead) && other.body.hasSuffix(L("请查看技术详情。")) }(),
           "正文三段都对")
     check("R3 · 失败弹窗按钮:公共额度用尽 ⇒ **登录 / 注册**(真的起登录);账号额度 ⇒ 前往设置;"
           + "排队/匿名/其它 **不给**「前往设置」",
@@ -44151,7 +44212,7 @@ private func aiParityTest(mockBase: String) -> Never {
     check("R5 · 402 + **重取失败**(rate_limited)⇒ 说「\(kAiAnonThrottledText.prefix(12))…」,"
           + "**不许**说“今天的公共体验额度已用完”(没有证据)",
           rFail.status == kAiAnonThrottledText
-          && !rFail.status.contains("今天的公共体验额度已用完")
+          && !rFail.status.contains("今日公共体验额度已用完")
           && !AiAccountStore.loadAnon().exhausted,
           "status=\(rFail.status.prefix(24)) · 旧 Key=\(rOldKey2)")
     // always402:重取成功但池子那边仍然 402 ⇒ 第二次就是终态(**不循环**)
@@ -44436,15 +44497,15 @@ private func aiParityTest(mockBase: String) -> Never {
             let m2 = aiQuotaBarModel(effective: AiAccount(), passportLoggedIn: false,
                                      lastAnonFetchState: .notAnonymous, lastAnonFetchErrorText: "")
             return m.visible && m.alarm && m.text.contains("无法连接 CCGSL 账号服务")
-                && !m.text.contains("正在获取")
-                && m2.text.contains("正在获取") }(),
+                && m.text != L(kAiAnonPreparingText)
+                && m2.text == L(kAiAnonPreparingText) }(),
           "两种输入 → 两句不同的话")
     check("P2 · 有可读原因时:**准入文案**同样是原因 + 出路,不是无限的“请稍候再发送一次”",
           { let t = aiAdmissionTextFor(block: .loginRequired, effective: AiAccount(),
                                        lastAnonFetchState: .notAnonymous,
                                        lastAnonFetchErrorText: "无法连接 CCGSL 账号服务(网络不通或超时),请稍后重试。")
-            return (t ?? "").contains("无法连接 CCGSL 账号服务") && (t ?? "").contains("未登录也可以直接使用")
-                && !(t ?? "").contains("正在获取") }(),
+            return (t ?? "").contains("无法连接 CCGSL 账号服务") && (t ?? "").contains("未登录时使用公共体验额度")
+                && !(t ?? "").contains(L(kAiAnonPreparingText)) }(),
           "原因 + 出路")
     check("P2 · 登录条提示行也诚实:有原因 ⇒ 说原因,不是“正在获取…”",
           { let p = AiCredentialPresence(account: false, anonymous: false)
@@ -44454,8 +44515,8 @@ private func aiParityTest(mockBase: String) -> Never {
             let plain = aiLoginAffordanceModel(usingOfficial: true, presence: p,
                                                passportLoggedIn: false)
             return honest.visible && honest.hint.contains("无法连接 CCGSL 账号服务")
-                && !honest.hint.contains("正在获取")
-                && plain.hint.contains("正在获取") }(),
+                && honest.hint != L(kAiAnonPreparingText)
+                && plain.hint == L(kAiAnonPreparingText) }(),
           "两种输入 → 两句不同的话")
     check("P2 · 状态设置器本身:`.notAnonymous` + 可读原因 ⇒ **必须留着原因**(清掉它就又回到无限「正在获取…」)",
           { aiSetAnonFetchState(.notAnonymous, errorText: "连不上账号站")
@@ -44505,8 +44566,8 @@ private func aiParityTest(mockBase: String) -> Never {
                           listError: ("刷新列表失败: 未登录", 5)) == "刷新列表失败: 未登录",
           "新错误胜出")
     check("G3 · 反过来:新的成功 + 旧的错误 ⇒ 显示成功(错误也不再无限期压着)",
-          cloudFooterPick(lastError: ("上传失败: 网络中断", 1), lastResult: ("继续上传完成。", 7),
-                          listError: ("", 0)) == "继续上传完成。",
+          cloudFooterPick(lastError: ("上传失败: 网络中断", 1), lastResult: ("续传完成。", 7),
+                          listError: ("", 0)) == "续传完成。",
           "按写入次序,而不是按字段名排座次")
     check("G3 · 同一序号(同一次状态更新里写了两个)⇒ 错误优先",
           cloudFooterPick(lastError: ("失败", 4), lastResult: ("成功", 4), listError: ("", 0)) == "失败",
@@ -44522,30 +44583,30 @@ private func aiParityTest(mockBase: String) -> Never {
     print("\n== G4 预设套用的结果文案(不许再说「已套用到 0 台」) ==")
     check("G4 · 幂等(没勾选任何服务器)= 说清“没勾选” ⇒ 不许说「已套用到 0 台」",
           cloudPresetApplyText(selected: 0, written: 0, unchanged: 0, failed: [])
-              .contains("还没有勾选服务器"),
+              .contains("请选择要应用预设的服务器"),
           cloudPresetApplyText(selected: 0, written: 0, unchanged: 0, failed: []))
     check("G4 · 幂等(3 台本来就一样)= 「本来就是这样,无需改动」,不是「套用到 0 台」",
           { let t = cloudPresetApplyText(selected: 3, written: 0, unchanged: 3, failed: [])
-            return t.contains("3") && t.contains("无需改动") && !t.contains("套用到 0") }(),
+            return t.contains("3") && t.contains("已使用此预设") && !t.contains("已应用到 0") }(),
           cloudPresetApplyText(selected: 3, written: 0, unchanged: 3, failed: []))
     check("G4 · 全成功 = 「已把这套预设套用到 2 台服务器。」",
           cloudPresetApplyText(selected: 2, written: 2, unchanged: 0, failed: [])
-              .contains("套用到 ") && cloudPresetApplyText(selected: 2, written: 2, unchanged: 0, failed: []).contains("2"),
+              .contains("预设已应用到 ") && cloudPresetApplyText(selected: 2, written: 2, unchanged: 0, failed: []).contains("2"),
           cloudPresetApplyText(selected: 2, written: 2, unchanged: 0, failed: []))
     check("G4 · 部分成功 = 成功与幂等都说清(不是二选一)",
           { let t = cloudPresetApplyText(selected: 3, written: 1, unchanged: 2, failed: [])
-            return t.contains("1") && t.contains("2") && t.contains("无需改动") }(),
+            return t.contains("1") && t.contains("2") && t.contains("已使用此预设") }(),
           cloudPresetApplyText(selected: 3, written: 1, unchanged: 2, failed: []))
     check("G4 · 有失败 = 点名哪台没写成(错误优先,成功台数如实附上)",
           { let t = cloudPresetApplyText(selected: 3, written: 1, unchanged: 0, failed: ["b(读不出配置)"])
-            return t.contains("b") && t.contains("没写成") && t.contains("1") }(),
+            return t.contains("b") && t.contains("未能保存设置") && t.contains("1") }(),
           cloudPresetApplyText(selected: 3, written: 1, unchanged: 0, failed: ["b(读不出配置)"]))
     check("G4 · 三态结局是**真的**分开的(幂等不再和写失败共用一个 false)",
           { let name = "sweep-bridge-fmt-\(Int(Date().timeIntervalSince1970) % 100000)"
             let content = CloudBackupContent()
             let r1 = cloudPersistBackupContentForServerDetailed(name, content)
-            return r1 == .refused("找不到这台服务器的配置文件")
-                || r1 == .refused("读不出服务器配置(不敢盲写)") }(),
+            return r1 == .refused(L("未找到服务器配置文件。"))
+                || r1 == .refused(L("无法读取服务器配置，已取消保存。")) }(),
           "不存在的服务器 ⇒ refused(带原因),不是一句 false")
 
     print("\n== G6/G7 加载与反馈的**状态模型**(首屏不许只有「查询中…」/刷完不许静默) ==")
@@ -44582,8 +44643,8 @@ private func aiParityTest(mockBase: String) -> Never {
     print("\n== G8 「清空对话」必须先确认(删的是本机全部聊天记录,不可撤销) ==")
     checkSource("G8 · 弹窗有标题 + 破坏性按钮 + 取消,且文案里带**条数**(用户知道自己要删多少)",
           { let src = mainSrcText
-            return src.contains(".confirmationDialog(L(\"清空对话?\")")
-                && src.contains("Button(L(\"清空(不可撤销)\"), role: .destructive)")
+            return src.contains(".confirmationDialog(L(\"清空对话？\")")
+                && src.contains("Button(L(\"清空聊天记录\"), role: .destructive)")
                 && src.contains("Button(L(\"取消\"), role: .cancel)")
                 && src.contains("agent.messages.count")
                 && !src.contains("Button {\n                    agent.clearChat()\n                } label:") }(),
@@ -45553,7 +45614,7 @@ private func uiSweepTest() -> Never {
           texts400.contains("设置"), texts400)
     let texts401 = aiHttpFailureText(401)
     check("报错文案 · 401 说清是 Key 的问题 + 指到配置页",
-          texts401.contains("API Key") && texts401.contains("设置"), texts401)
+          texts401.contains("API 密钥") && texts401.contains("设置"), texts401)
     check("报错文案 · 401 反向用例:服务端原文**不出现**在用户可见那句里(旧实现拼过)",
           !texts401.contains("Authentication Fails"), texts401)
     check("报错文案 · 401 不甩 curl/技术原文(curl 码只进 tooltip)",
@@ -46457,7 +46518,7 @@ private func uiSweepTest() -> Never {
           && aiTermsDecision(usesOfficial: true, accepted: true, declinedThisRun: true) == .proceed,
           "拒绝 → declined;已同意时拒绝标记不生效 → proceed")
     check("条款门 · 拒绝后的引导指向「用自己的接口」,不是死路",
-          aiTermsDeclinedGuidance().contains(L("自己的接口地址")),
+          aiTermsDeclinedGuidance().contains("自备服务的 API 地址和密钥"),
           aiTermsDeclinedGuidance())
     check("条款门 · 落盘位置与桌面端逐字一致(两端共用一份配置)",
           kAiTermsConfigGroup == "AiDirect" && kAiTermsConfigKey == "officialTermsAccepted",
@@ -46473,7 +46534,7 @@ private func uiSweepTest() -> Never {
           ? "当前没填 Key → 显示推荐" : "当前已填 Key → 不显示推荐")
     check("条款文案 · 标题/正文说明/两个按钮都进了英文词表(英文界面不回落中文)",
           ["CCGSL AI服务条款", "使用官方 AI 服务前请先阅读并同意以下条款。", "接受并继续",
-           "推荐填自己的接口地址与 Key:更稳定、不受共享额度限制。", "去填写自己的接口"]
+           "使用自备服务时，额度由所选服务商决定。", "配置自备 AI 服务"]
               .allSatisfy { kEnTable[$0] != nil } && kEnTable["拒绝"] != nil,
           "6 条")
     check("条款正文 · 与桌面端 ui/AiTerms.cpp 的 kAiTermsText **逐字同一份**(标点也是原样)",
@@ -47001,7 +47062,7 @@ private func uiSweepTest() -> Never {
         check("模组页文案 · 版本过滤与空态出口都进了英文词表(英文不是中文回落)",
               ["全部版本", "版本:", "版本:未识别(全部)", "按服务器版本 ", " 没有匹配结果",
                "改用全部版本搜索",
-               "默认只列与这台服务器游戏版本相符的资源;认不出或想找别的版本时选「全部版本」"]
+               "默认显示与当前服务器版本匹配的资源。若版本未识别或需查找其他版本，请选择「全部版本」。"]
                   .allSatisfy { kEnTable[$0] != nil },
               "7 条")
         try? fm.removeItem(atPath: tmp)
@@ -47149,7 +47210,7 @@ private func uiSweepTest() -> Never {
     }
     check("⚠️ 款的原因说人话(可以开服 / 需要先装运行环境,不带内部名词)", judged.contains {
         $0.1.compat == .needsContainer
-        && ($0.1.reason.contains("可以开服") || $0.1.reason.contains("需要先装运行环境"))
+        && ($0.1.reason.contains("可以开服") || $0.1.reason.contains("需要先安装运行环境"))
         && !SteamPageChrome.hasInternalJargon($0.1.reason)
     }, "点「为什么开不了」会显示这句;技术依据在 techNote")
     check("PZ 有实测启动配方(端到端那款)", kSteamRecipes["380870"] != nil,
@@ -47199,7 +47260,7 @@ private func uiSweepTest() -> Never {
           && kSteamDockerRecipes.keys.sorted() == ["380870"],
           "已实测容器配方:" + kSteamDockerRecipes.keys.sorted().joined(separator: ", "))
     check("Palworld 的下载闸门真的拦住(不开始下载)",
-          (steamDownloadBlocked(appid: "2394010") ?? "").contains("本机开不了")
+          (steamDownloadBlocked(appid: "2394010") ?? "").contains("本机不支持")
           && (steamDownloadBlocked(appid: "380870") == nil),
           "2394010 拦住 / 380870 放行")
     // lsof 输出里有非法 UTF-8 进程名时,String(data:encoding:.utf8) ?? "" 会把 13KB 读成空串,容器在听也被误报未就绪(实测)。
@@ -47393,7 +47454,7 @@ private func uiSweepTest() -> Never {
           """)?.issue ?? "(空)")
     check("解析 · 负用例:缺 Minecraft 版本 → 明确原因",
           parseModrinthIndex(#"{"dependencies":{"fabric-loader":"0.15.11"},"files":[]}"#)?
-              .issue == L("整合包里没写 Minecraft 版本,无法开服"))
+              .issue == L("整合包未指定 Minecraft 版本，无法创建服务器。"))
     check("解析 · 负用例:没有 dependencies / 不是 JSON → nil(不硬编出个结果)",
           parseModrinthIndex(#"{"files":[]}"#)?.issue.isEmpty == false
           && parseModrinthIndex("这不是 JSON") == nil
@@ -47757,7 +47818,7 @@ private func uiSweepTest() -> Never {
           "中文名 / 英文名 / BDS / 命令行字样都在判据里")
     check("判据 · 不含基岩版的普通页面文案判为干净(不是把所有文案都当命中)",
           !SteamPageChrome.hasBedrockContent(L("游戏与兼容性"))
-          && !SteamPageChrome.hasBedrockContent(L("点卡片上的按钮就能装;开不了的会写清原因")),
+          && !SteamPageChrome.hasBedrockContent(L("选择游戏即可查看安装选项及兼容性说明。")),
           "游戏与兼容性 / 卡片区说明 → 干净")
     let pageText = SteamPageChrome.text
     check("Steam 页内容里没有基岩版字样(标题/副标题/分区标题/分区说明/就绪行/入口)",
@@ -47799,7 +47860,7 @@ private func uiSweepTest() -> Never {
     check("判据 · 普通用户文案判为干净(不是把所有文案都当命中)",
           !SteamPageChrome.hasInternalJargon(L("游戏与兼容性"))
           && !SteamPageChrome.hasInternalJargon(L("可以开服"))
-          && !SteamPageChrome.hasInternalJargon(L("本机开不了"))
+          && !SteamPageChrome.hasInternalJargon(L("本机不支持"))
           && !SteamPageChrome.hasInternalJargon(L("安装并开服"))
           && !SteamPageChrome.hasInternalJargon(L("端口 19132(已占用,换个端口或先停掉占用的程序)")),
           "游戏名 / 能不能开 / 点哪个按钮 三类短句都干净")
@@ -47836,7 +47897,7 @@ private func uiSweepTest() -> Never {
           && !hasDeveloperNarration(L("安装并开服"))
           && !hasDeveloperNarration(L("看上面的输出:常见原因是服务已经起了,或首次启动要联网下载但网络不通 —— 点「重新检测」核对。"))
           && !hasDeveloperNarration(
-                L("缺 Homebrew:这一步只能在终端完成(安装过程会问你是否继续,可能要输入开机密码)。装完点「重新检测」,之后才能一键补齐。")),
+                L("请先在终端安装 Homebrew。安装程序会要求确认，也可能需要输入 Mac 登录密码。安装后选择「重新检测」，再继续配置运行环境。")),
           "能不能开 / 点哪个按钮 / 出错怎么办 三类短句都干净")
     let enNarration = copyCorpus.compactMap { kEnTable[$0] }
         .filter { hasDeveloperNarration($0) }
@@ -48526,7 +48587,7 @@ private func uiSweepTest() -> Never {
     print("\n--- B. 页面文案(唯一路线:不出现 docker / colima 字样) ---")
     // 词表的重复键会在运行时 trap,所以这条断言本身也是"能碰到 kEnTable"的证明。
     check("端口文案 · 用户语言(UDP/TCP 会自动开放,不出现转发器/直接映射这类实现说法)",
-          portMappingRowTitle().contains("UDP") && portMappingNote().contains("自动开放")
+          portMappingRowTitle().contains("UDP") && portMappingNote().contains("自动映射到本机")
           && !SteamPageChrome.hasInternalJargon(portMappingRowTitle() + portMappingNote()),
           portMappingRowTitle() + " → " + portMappingNote())
     var appleReadyInfo = ContainerRuntimeInfo()
@@ -48546,7 +48607,7 @@ private func uiSweepTest() -> Never {
           appleReadyInfo.summary.contains(L("运行环境"))
           && appleReadyInfo.summary.contains("已就绪")
           && !appleReadyInfo.summary.contains("docker daemon")
-          && ContainerRuntimeInfo().summary.contains(L("还没装运行环境")),
+          && ContainerRuntimeInfo().summary.contains("尚未安装运行环境"),
           appleReadyInfo.summary)
     var verRuntime = ContainerRuntimeInfo()
     verRuntime.state = .ready
@@ -48579,14 +48640,14 @@ private func uiSweepTest() -> Never {
           kEnTable.count == kEnTableKeyCountBaseline && enTableKeySeal() == kEnTableKeySealBaseline,
           "\(kEnTable.count) 条 · seal=\(enTableKeySeal())")
     check("词表 · 本轮新增的「更新前先停服务器 / 更新完成」都在表里(英文不是中文回落)",
-          kEnTable["先停掉服务器并继续更新"] != nil
+          kEnTable["停止服务器并更新"] != nil
           && kEnTable["暂不更新"] != nil && kEnTable["更新完成"] != nil
           && kEnTable["服务器仍在运行"] != nil
-          && kEnTable["更新会把应用关掉再换上新版本,正在运行的服务器会一起停掉:"] != nil
-          && kEnTable["继续会先按正常流程逐台停止这些服务器,然后开始下载新版本。"] != nil
-          && kEnTable["还有服务器没停下来,更新没有开始。请先把它们停掉再试。"] != nil
-          && kEnTable["已经停下来的:"] != nil
-          && kEnTable["这次没有动它们,但还在运行:"] != nil,
+          && kEnTable["更新需要退出 CCGSL，并先停止以下服务器："] != nil
+          && kEnTable["继续后将逐台正常停服，全部停止后开始下载更新。"] != nil
+          && kEnTable["更新尚未开始。请先停止仍在运行的服务器，再重新开始更新。"] != nil
+          && kEnTable["已停止："] != nil
+          && kEnTable["未请求停止且仍在运行："] != nil,
           "先停掉服务器并继续更新 / 暂不更新 / 更新完成 / 服务器仍在运行 / 确认框正文 2 条 / "
           + "没停下来 / 已经停下来的 / 没动过的")
     check("词表 · 本轮删掉的 3 条旧措辞不在表里(地址不再必需)",
@@ -48596,10 +48657,10 @@ private func uiSweepTest() -> Never {
           "3 条旧措辞都不在表里")
     check("词表 · 本轮新增的发行版文案都进了表(英文不是中文回落)",
           kEnTable["发行说明"] != nil && kEnTable["项目还没有发布任何版本。"] != nil
-          && kEnTable["对方返回的内容不是发行版列表。"] != nil
-          && kEnTable["访问得太频繁,对方暂时不接受请求,请过几分钟再试。"] != nil
+          && kEnTable["更新服务返回的发行版列表格式无效。"] != nil
+          && kEnTable["更新服务暂时限制请求，请几分钟后重试。"] != nil
           && kEnTable["更新地址（可选，留空即从项目发行版获取）"] != nil
-          && kEnTable["留空即从项目官方发行版获取更新,不用自己填地址。"] != nil,
+          && kEnTable["留空时使用官方更新源。"] != nil,
           "发行说明 / 还没有发布 / 内容不是列表 / 限流 / 可选覆盖标签 / 留空提示")
     check("词表 · 本轮清掉的孤儿词条不在表里(Docker/colima 路线残留 + 改名前的旧措辞)",
           kEnTable["开发者模式（输出诊断日志）"] == nil
@@ -49082,7 +49143,7 @@ private func uiSweepTest() -> Never {
           readyLineReady.joined(separator: " | "))
     check("下载工具 · 那一行说明里带上它的状态(就绪 / 没准备好两种都如实写)",
           readyLineReady.contains { $0.contains(L("下载工具已就绪")) }
-          && readyLineMissing.contains { $0.contains(L("下载工具还没准备好")) },
+          && readyLineMissing.contains { $0.contains(L("下载工具尚未就绪")) },
           readyLineReady.joined(separator: " · ") + " → "
           + readyLineMissing.filter { $0.contains(L("下载工具")) }.joined(separator: " · "))
     check("下载工具 · 没准备好时入口闸门进环境检测页(运行环境就绪也一样)",
@@ -49351,12 +49412,12 @@ private func uiSweepTest() -> Never {
           && fileItems.first { $0.key == "motd" }?.isBool == false,
           "online-mode 开关 · motd 文本框")
     check("配置概览 · 新文案进了英文词表(英文不是中文回落)",
-          kEnTable["这台服务器还没有可配置的项"] != nil
+          kEnTable["此服务器暂无可用配置项。"] != nil
           && kEnTable["保存配置"] != nil && kEnTable["服务器目录"] != nil
           && kEnTable["这台服务器可用的内存上限"] != nil
           && kEnTable["由运行环境直接启动,不用另外准备运行库"] != nil
           && kEnTable["直接启动这个服务端程序,不用另外准备运行库"] != nil
-          && kEnTable["已保存(重启服务器后生效)"] != nil,
+          && kEnTable["已保存。重启服务器后生效。"] != nil,
           "7 条新词条都有英文")
     // 写回配置文件只改目标行:注释/其它行/未知行原样保留(与桌面端 SaveConfigOverview 同一做法,逐行替换)。
     let liveVarsJSON = "2239530".withCString { String(cString: ccgsl_steam_egg_variables_json($0)) }
@@ -49839,13 +49900,13 @@ private func uiSweepTest() -> Never {
                                configuredDir: (bkSrv as NSString).appendingPathComponent("my-backups"),
                                dataRoot: bkRoot, stamp: "INSIDE")
     check("真跑备份:备份目录选在服务器目录里 → 明确拒绝",
-          !bkR3.ok && bkR3.error.contains("不能放在"), bkR3.error.prefix(34).description)
+          !bkR3.ok && bkR3.error.contains("服务器目录以外"), bkR3.error.prefix(34).description)
     let bkEmpty = (bkRoot as NSString).appendingPathComponent("Servers/bk-sweep-empty")
     try? FileManager.default.createDirectory(atPath: bkEmpty, withIntermediateDirectories: true)
     let bkR4 = runServerBackup(serverName: "bk-sweep-empty", serverDir: bkEmpty, scope: .saves,
                                configuredDir: bkOut, dataRoot: bkRoot, stamp: "EMPTY")
     check("真跑备份:没有存档 → 如实说明且不产出文件",
-          !bkR4.ok && bkR4.error.contains("没有找到存档目录"), bkR4.error.prefix(30).description)
+          !bkR4.ok && bkR4.error.contains("未找到世界存档目录"), bkR4.error.prefix(30).description)
 
     let bkState = AppState()
     bkState.reload()
@@ -49862,10 +49923,10 @@ private func uiSweepTest() -> Never {
     check("备份任务:终态不被改回 running",
           (bkState.backupTasks.first(where: { $0.id == bkID })?.percent ?? 0) == 1)
     let bkID2 = bkState.beginBackupTask(serverName: "state-machine-2")
-    bkState.finishBackupTask(bkID2, ok: false, message: "备份目录写不进东西: /nope", zipPath: "", bytes: 0, fileCount: 0)
+    bkState.finishBackupTask(bkID2, ok: false, message: "无法写入备份文件夹：/nope", zipPath: "", bytes: 0, fileCount: 0)
     check("备份任务:失败 → error 且把原因写在卡上",
           bkState.backupTasks.first(where: { $0.id == bkID2 })?.state == "error"
-            && (bkState.backupTasks.first(where: { $0.id == bkID2 })?.detail.contains("写不进东西") ?? false))
+            && (bkState.backupTasks.first(where: { $0.id == bkID2 })?.detail.contains("无法写入备份文件夹") ?? false))
     // 让主队列的回调真的跑到,必须自己抽 runloop(CFRunLoopRunInMode)。
     for i in 0..<60 { bkWrite("myworld/pad-\(i).bin", "x") }
     cfgSet("Server", "backupDirectory", bkOut)
@@ -50170,12 +50231,12 @@ private func uiSweepTest() -> Never {
 
     // 设置页两列底色是一整块 kSettingsColumnsBackground 铺在两列父容器上,必须用语义色(写死常量正是那条竖缝的成因)。
     print("\n== 外观(深/浅色)与卡片网格(纯函数) ==")
-    check("外观:跟随系统 → nil(不干预系统外观)", themeColorScheme(0) == nil)
-    check("外观:浅色 → .light", themeColorScheme(1) == .light)
-    check("外观:深色 → .dark", themeColorScheme(2) == .dark)
+    check("外观:跟随系统 → nil(不干预系统外观)", themeAppearanceName(0) == nil)
+    check("外观:浅色 → Aqua", themeAppearanceName(1) == .aqua)
+    check("外观:深色 → Dark Aqua", themeAppearanceName(2) == .darkAqua)
     check("外观:反向用例 —— 不是恒返回 nil(否则永远跟随系统)",
-          themeColorScheme(1) != nil && themeColorScheme(2) != nil)
-    check("外观:越界值按跟随系统处理", themeColorScheme(9) == nil && themeColorScheme(-1) == nil)
+          themeAppearanceName(1) != nil && themeAppearanceName(2) != nil)
+    check("外观:越界值按跟随系统处理", themeAppearanceName(9) == nil && themeAppearanceName(-1) == nil)
     // 实测:浅深两态下 windowBackgroundColor == controlBackgroundColor(如 255,255,255 / 30,30,30);分组卡片靠 separatorColor 描边。
     func rgbOf(_ c: NSColor, dark: Bool) -> String {
         var out = "?"
@@ -50704,14 +50765,14 @@ private func uiSweepTest() -> Never {
               scope1.allSatisfy { $0.contains("com.apple.container") || $0.contains(".local/share/container") },
               scope1.joined(separator: " · "))
         check("删除环境 · 确认框里明写「不会删除你的服务器与存档」",
-              EnvDeleteChrome.promise == L("不会删除你的服务器与存档")
+              EnvDeleteChrome.promise == L("服务器文件和游戏存档将保留")
               && EnvDeleteChrome.text.contains(EnvDeleteChrome.promise),
               EnvDeleteChrome.promise)
         check("删除环境 · 确认框把「停止服务 / 删数据(镜像要重下)/ 可选卸工具」三件事分开写",
               EnvDeleteChrome.text.contains(EnvDeleteChrome.stopService)
               && EnvDeleteChrome.text.contains(EnvDeleteChrome.vmData)
               && EnvDeleteChrome.text.contains(EnvDeleteChrome.removeCLI)
-              && EnvDeleteChrome.vmData.contains("镜像会被清掉"),
+              && EnvDeleteChrome.vmData.contains("删除虚拟机和镜像数据") && EnvDeleteChrome.vmData.contains("重新下载"),
               EnvDeleteChrome.vmData)
         check("删除环境 · 页面文案面向用户(不出现 container/docker/depot/数据根 这类内部名词)",
               !EnvDeleteChrome.text.contains { SteamPageChrome.hasInternalJargon($0) },
@@ -50852,7 +50913,7 @@ private func uiSweepTest() -> Never {
           && aiUserMessageKeyForApiCode("whatever") == "AI 服务返回了无法识别的错误(详细原因已写入日志),请稍后重试。",
           "7/7 命中")
     check("个人额度用尽提示带月度口径",
-          kAiQuotaExhaustedText == "本月 AI 额度已用完，请配置自己的 API 以继续使用 Agent。"
+          kAiQuotaExhaustedText == "本月个人 AI 额度已用完。可在设置中改用自备 AI 服务。"
           && !kAiQuotaExhaustedText.contains("余额不足"), kAiQuotaExhaustedText)
     check("对齐 · 三句常量与桌面端逐字一致(后端不可用 / 网络不可达 / 后端重试进度)",
           kAiBackendUnavailableText == "官方 AI 服务后端当前不可用(服务端内部错误),已停止自动重试;请稍后重试。"
@@ -51376,6 +51437,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { openMainWindow?() }
         return true
+    }
+
+    private var themeObservation: NSKeyValueObservation?
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // 让所有窗口及弹窗继承同一个外观；回到“跟随系统”时由 AppKit 接管后续切换。
+        applyApplicationTheme(UserDefaults.standard.theme)
+        themeObservation = UserDefaults.standard.observe(\.theme) { _, _ in
+            DispatchQueue.main.async {
+                applyApplicationTheme(UserDefaults.standard.theme)
+            }
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -52216,12 +52289,9 @@ struct CCGSLMacApp: App {
                     ContentUnavailableView(L("未选择服务器"), systemImage: "server.rack")
                 }
             }
-            // 这一处原来**漏挂**了外观设置:深色模式下服务器窗口(概览/控制台/…/设置
-            // 六个标签页)整片是白的。统一用 .appTheme()。
-            .appTheme()
         }
         .defaultSize(width: 900, height: 612)
 
-        Settings { SettingsScene() }
+        Settings { SettingsTabs() }
     }
 }

@@ -17,19 +17,19 @@ import Foundation
 /// 静态扫描容易漏、运行期又看不出来 ⇒ 用一张显式表把它钉住)。
 let kCloudI18nProbeKeys: [String] = [
     ": 服务端存储空间不足",
-    ": 分片之间有缺口(水位必须保持连续前缀)",
-    ": 云端状态机拒绝了这次操作",
+    "：已上传的分片不连续",
+    "：当前备份状态不允许此操作",
     ": 上传会话已在服务端失效(服务重启或超时)",
     "包内含不安全路径的条目: ",
     "服务器名不合法: ",
-    "服务器名不合法,已拒绝拼配置路径。",
-    ";已中止恢复(没有写入任何文件)。",
-    ";已中止恢复(不会写入任何文件)。",
-    "压缩包读不出来(归档工具/编码问题),已中止恢复;这不是路径或凭据问题。",
-    "打包结果读不出来(归档工具/编码问题),已中止上传;这不是凭据问题。",
+    "服务器名不合法，无法确定配置目录。",
+    "。恢复已停止，没有写入任何文件。",
+    "。恢复已停止，未写入文件。",
+    "归档工具无法读取备份，请检查压缩包格式和文件名编码。恢复已停止。",
+    "归档工具无法读取备份，上传已停止。请检查压缩包格式和文件名编码。",
     "无法续传: ", "继续上传失败: ", "继续上传", "放弃并删除",
-    "分卷计数不一致: ", "清单有、包里没有 ", " 条(如 ", "包里有、清单没登记 ",
-    "每服务器配置已落到应用真正读取的位置: ",
+    "分卷计数不一致: ", "压缩包缺少清单所列条目，共 ", " 条(如 ", "压缩包包含清单未列出的条目，共 ",
+    "服务器配置已保存至：",
     "服务器名称检查: 出错，未填写",
     "服务器名称检查: 出错，名称与操作系统冲突",
     "服务器名称检查: 出错，名称含有不合法字符",
@@ -56,7 +56,7 @@ func cs5Run(check check3: (String, Bool, String) -> Void, serverName: String, se
           cjk.joined(separator: ","))
     // 逐条打印几条证据,便于报告引述
     let sampleKeys = [": 服务端存储空间不足", "服务器名称检查: 出错，名称含有不合法字符",
-                      "压缩包读不出来(归档工具/编码问题),已中止恢复;这不是路径或凭据问题。"]
+                      "归档工具无法读取备份，请检查压缩包格式和文件名编码。恢复已停止。"]
     for k in sampleKeys {
         check("词表 · 探针样例有英文:" + String(k.prefix(12)) + "… → "
               + String((enTableLookupForTest(k) ?? "(缺)").prefix(40)),
@@ -211,7 +211,7 @@ func cs5Run(check check3: (String, Bool, String) -> Void, serverName: String, se
     check("H1b · 两个框都超上限 ⇒ 一句**同时**说清(不是只报一个)",
           { guard case .ok(_, _, let note) = cloudScheduleNumbers(intervalText: "99999",
                                                                  keepText: "99999") else { return false }
-            return note.contains("间隔分钟") && note.contains("保留份数") }(),
+            return note.contains("1440") && note.contains("1000") && note.contains("备份间隔") && note.contains("保留份数") }(),
           "两条都说到了")
     check("H1b · 界面文案里的数字与钳位常量**一致**(改常量不会留下骗人的提示)",
           { let msgs = [cloudScheduleNumbers(intervalText: "abc", keepText: "1"),
@@ -243,19 +243,11 @@ func cs5Run(check check3: (String, Bool, String) -> Void, serverName: String, se
                 && code.contains("text: $intervalText") && code.contains("text: $keepCountText")
                 && code.contains("cloudScheduleNumbers(intervalText:") }(),
           "两个框都绑文本 + 走 cloudScheduleNumbers(注释已剔除)")
-    check("H1b · 词表:四条新提示(两条「只能是…没有保存」+ 两条「最大…已保存」)都有英文,且不含中文",
-          { let keys = ["只能是 0~1440 的整数;这次改动没有保存。", "只能是 0~1000 的整数;这次改动没有保存。",
-                        "最大 1440,已按 1440 保存。", "最大 1000,已按 1000 保存。"].compactMap { suffix -> String? in
-              let full = kCloudScheduleMessageKeys.first { $0.hasSuffix(suffix) }
-              return full
-            }
-            guard keys.count == 4 else { return false }
-            let cjk = keys.compactMap { k -> String? in
-                guard let v = enTableLookupForTest(k) else { return nil }
-                return v.unicodeScalars.contains { $0.value >= 0x4E00 && $0.value <= 0x9FFF } ? k : nil
-            }
-            return keys.allSatisfy { enTableLookupForTest($0) != nil } && cjk.isEmpty }(),
-          "4 条都在表里且英文不含中文")
+    check("H1b · 自动备份的输入错误与上限提示均有英文译文",
+          Set(kCloudScheduleMessageKeys).count == 5 && kCloudScheduleMessageKeys.allSatisfy { key in
+              guard let translation = enTableLookupForTest(key), !translation.isEmpty else { return false }
+              return !translation.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
+          }, "包含输入无效、单项超限和两项同时超限")
 
     print("\n-- H4 · 页脚:同一句话**再写一次**也必须算「最新」(旧实现只在文本变化时才 +1)--")
     // `CloudSaveModel` 是 `@MainActor` 的界面状态;自检跑在主线程上,所以用 `assumeIsolated`
@@ -318,13 +310,13 @@ func csTarList(_ zipPath: String) -> [String] {
 }
 
 
-/// H1(b) 新加的四条提示的**完整键**(用于"必须在英文表里"的判据)。
+/// 自动备份设置在输入无效和超限时返回的五条提示。
 let kCloudScheduleMessageKeys: [String] = [
-    "间隔分钟只能是 0~1440 的整数;这次改动没有保存。",
-    "保留份数只能是 0~1000 的整数;这次改动没有保存。",
-    "间隔分钟最大 1440,已按 1440 保存。",
-    "保留份数最大 1000,已按 1000 保存。",
-    "间隔分钟与保留份数都超过了上限,已按各自的最大值保存。",
+    "请输入 0 至 1440 的整数作为备份间隔。设置未保存。",
+    "保留份数须为 0 至 1000 的整数。设置未保存。",
+    "备份间隔已按上限 1440 分钟保存。",
+    "保留份数已按上限 1000 份保存。",
+    "备份间隔和保留份数已分别按上限 1440 分钟和 1000 份保存。",
 ]
 
 /// 仓库根(自检从工作树里跑时才有源码可查;找不到就返回空串 ⇒ 源码级判据按"跳过"记账)。

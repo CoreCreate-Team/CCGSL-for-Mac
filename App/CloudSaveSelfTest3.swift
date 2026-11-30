@@ -369,7 +369,7 @@ func cs3Run(check check3: (String, Bool, String) -> Void, serverName: String, se
           falsePositives.isEmpty, falsePositives.joined(separator: " | "))
     // 清单构造失败那条文案必须进词表(H5 末)
     check("H5 · 「包内清单构造失败…」这条 L() 文案在英文词表里",
-          enTableLookupForTest("包内清单构造失败(含敏感形状或序列化失败),已中止") != nil)
+          enTableLookupForTest("无法生成备份清单。请检查清单是否包含敏感信息或格式错误。") != nil)
 
     // =====================================================================================
     // T5 · 非 UTF-8(GBK)错误页:进程存活 + 状态码可读(ASCII 夹具不判别,这条才判别)

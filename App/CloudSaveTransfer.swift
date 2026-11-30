@@ -583,22 +583,22 @@ let kCloudArchiveUnreadablePrefix = "archive_unreadable:"
 /// ③ "不会被上传"的明确承诺;且**不含凭据原文**。
 func cloudCredentialBlockedMessage(_ hits: [CloudCredentialHit]) -> String {
     var s = kCloudCredentialBlockedPrefix + " " + L("检测到敏感内容:")
-    if hits.isEmpty { s += L("(无法读取打包结果)") }
+    if hits.isEmpty { s += L("（无法读取备份文件）") }
     for (i, h) in hits.enumerated() where i < 5 {
         if i != 0 { s += "、" }
         s += h.entry + L(" 的 ") + h.shape + L("(第 ") + "\(h.line)" + L(" 行)")
     }
     if hits.count > 5 { s += L("等 ") + "\(hits.count)" + L(" 处") }
-    s += L("。已中止上传 —— 这些凭据不会被上传。请在该文件里清空这一项(或删掉该文件)后重新备份。")
+    s += L("。已中止上传，检测到的凭据不会被上传。请移除该项或从备份中排除该文件后重试。")
     return s
 }
 
 /// 多分卷命中闸门时的补充文案。`cloudDeleted` 是**真话参数**:DELETE 失败时不许说"云端已一并删除"。
 func cloudCredentialAbandonNote(_ cloudDeleted: Bool) -> String {
     if cloudDeleted {
-        return L("本次备份已整份放弃:已上传的分卷与这次上传记录在云端已一并删除,本机的分卷临时文件与续传清单也已清除。")
+        return L("已取消整份备份。云端上传记录和已上传分卷已删除，本机临时分卷和续传清单已清除。")
     }
-    return L("本次备份已整份放弃(已中止上传)。本机的分卷临时文件与续传清单已清除;但云端那次上传记录的删除没有成功,请在备份列表里对它点「放弃并删除」以释放配额。")
+    return L("备份已取消，本机临时分卷和续传清单已清除。云端上传记录删除失败，请在备份列表中选择「放弃并删除」以释放配额。")
 }
 
 /// 「恢复后需要重设 RCON」的指引(恢复侧必须显示这一句,不许让服务器静默起不来)。
@@ -653,7 +653,7 @@ func cloudZipEntries(_ zipPath: String) -> (entries: [String], ok: Bool, detail:
     pr.standardOutput = out
     pr.standardError = err
     do { try pr.run() } catch let e {
-        return ([], false, "tar 起不来:" + e.localizedDescription)
+        return ([], false, L("无法启动归档工具：") + e.localizedDescription)
     }
     var data = Data()
     while true {
@@ -702,7 +702,7 @@ func cloudAssertNoCredentialsInPackage(_ zipPath: String, hits: inout [CloudCred
         // (无法读取打包结果)"),用户会去翻自己的配置文件;而真实成因可能是归档工具/编码问题。
         hits = []
         error = kCloudArchiveUnreadablePrefix + " "
-            + L("打包结果读不出来(归档工具/编码问题),已中止上传;这不是凭据问题。")
+            + L("归档工具无法读取备份，上传已停止。请检查压缩包格式和文件名编码。")
             + "(" + listing.detail + ")"
         return false
     }
@@ -724,7 +724,7 @@ func cloudAssertNoCredentialsInPackage(_ zipPath: String, hits: inout [CloudCred
             cloudGateTrace("entry=\(e) spawn failed: \(spawnError)")
             scanner.endEntry()
             hits = scanner.hits
-            error = kCloudArchiveUnreadablePrefix + " " + L("打包结果读不出来(归档工具起不来),已中止上传;这不是凭据问题。")
+            error = kCloudArchiveUnreadablePrefix + " " + L("归档工具未能启动，无法检查备份内容，上传已停止。")
             return false
         }
         let fh = out.fileHandleForReading
@@ -739,7 +739,7 @@ func cloudAssertNoCredentialsInPackage(_ zipPath: String, hits: inout [CloudCred
             cloudGateTrace("entry=\(e) tar -xOf rc=\(pr.terminationStatus)")
             // 读半失败 ⇒ fail-closed,而且**如实说成因**(读不出来 ≠ 有凭据)
             hits = scanner.hits
-            error = kCloudArchiveUnreadablePrefix + " " + L("包内某个条目读不出来,已中止上传;这不是凭据问题。")
+            error = kCloudArchiveUnreadablePrefix + " " + L("无法读取备份中的条目，上传已停止。")
                 + "(" + e + ")"
             return false
         }
@@ -836,7 +836,7 @@ func cloudPreparePackage(serverName: String, serverDir: String, sel: CloudBackup
     do {
         try fm.createDirectory(atPath: staging, withIntermediateDirectories: true)
     } catch {
-        r.error = L("建不了临时目录:") + session + "(" + error.localizedDescription + ")"
+        r.error = L("无法创建临时目录：") + session + "(" + error.localizedDescription + ")"
         return r
     }
     // E3:level-name 家族显式喂进过滤器(mac 端 `levelNameOfServer` 已经读对了;
@@ -854,7 +854,7 @@ func cloudPreparePackage(serverName: String, serverDir: String, sel: CloudBackup
 
     // 收集:**服务器目录**这一棵树(逐条判定,目录与文件同进同出)。
     guard let en = fm.enumerator(atPath: serverDir) else {
-        r.error = L("读不了服务器目录:") + serverDir
+        r.error = L("无法读取服务器目录：") + serverDir
         return r
     }
     // 先目录后文件的顺序由 enumerator 给出;目录条目也要过过滤器(否则会留下空目录)。
@@ -924,7 +924,7 @@ func cloudPreparePackage(serverName: String, serverDir: String, sel: CloudBackup
 
     progress?("pack", 30, "files=\(fileCount) excluded=\(excluded)")
     if fileCount == 0 {
-        r.error = L("按当前勾选没有任何文件需要备份(请检查勾选项或服务器目录)。")
+        r.error = L("当前范围内没有可备份的文件。请检查备份设置和服务器目录。")
         try? fm.removeItem(atPath: zipDir)
         return r
     }
@@ -949,7 +949,7 @@ func cloudPreparePackage(serverName: String, serverDir: String, sel: CloudBackup
     do {
         try pr.run()
     } catch {
-        r.error = L("备份失败:系统打包工具没能启动")
+        r.error = L("无法启动系统归档工具，备份失败。")
         return r
     }
     pr.waitUntilExit()
@@ -969,7 +969,7 @@ func cloudPreparePackage(serverName: String, serverDir: String, sel: CloudBackup
                                         entries: manifestEntries,
                                         explicitPaths: sel.extraIncludes)
         if mf.isEmpty {
-            r.error = L("包内清单构造失败(含敏感形状或序列化失败),已中止")
+            r.error = L("无法生成备份清单。请检查清单是否包含敏感信息或格式错误。")
             try? fm.removeItem(atPath: zipDir)
             return r
         }
@@ -983,7 +983,7 @@ func cloudPreparePackage(serverName: String, serverDir: String, sel: CloudBackup
     // 落盘核对:文件真在、真不是 0 字节,才叫成功(照 App/BackupCore.swift 的纪律)。
     guard let attrs = try? fm.attributesOfItem(atPath: zipPath),
           let size = attrs[.size] as? Int64, size > 0 else {
-        r.error = L("备份文件没有落盘或者是空的:") + zipPath
+        r.error = L("未生成备份文件，或文件内容为空：") + zipPath
         return r
     }
     r.sizeBytes = size
@@ -1000,7 +1000,7 @@ func cloudPreparePackage(serverName: String, serverDir: String, sel: CloudBackup
     // 单文件上限(E14):`0 = 不预检`(拿不到服务端上限时**不**凭空设硬上限)。
     if maxBytes > 0, size > maxBytes {
         r.error = "file_too_large: " + L("这份备份 ") + "\(size)" + L(" 字节超过服务端单文件上限 ")
-            + "\(maxBytes)" + L(" 字节;请缩小勾选范围或改用「仅存档」模式后重试。")
+            + "\(maxBytes)" + L(" 字节。请在「自定义上传」中减少备份内容后重试。")
         try? fm.removeItem(atPath: zipDir)
         return r
     }
@@ -1160,7 +1160,7 @@ func cloudPrecheckBackup(serverDir: String, _ sel: CloudBackupSelection,
     p.partCount = total > 0 ? Int((total + p.targetPartBytes - 1) / p.targetPartBytes) : 1
     if caps.maxParts > 0 && p.partCount > caps.maxParts {
         p.error = "parts_too_many: " + L("需要 ") + "\(p.partCount)" + L(" 卷,超过服务端上限 ")
-            + "\(caps.maxParts)" + L(" 卷;请增大单卷大小或缩小勾选范围。")
+            + "\(caps.maxParts)" + L(" 卷。请减少备份内容后重试。")
         return p
     }
     p.planOnly = (p.partCount <= 1)
@@ -1712,7 +1712,7 @@ func cloudDownloadBackup(_ id: String, destZipPath: String,
             if expectSize <= 0 { expectSize = cloudInt64(j, "sizeBytes") }
             if expectSha.isEmpty { expectSha = cloudStr(j, "sha256") }
             if cloudInt(j, "partCount") > 1 || (j["multiPart"] as? NSNumber)?.boolValue == true {
-                error = L("这份备份是多分卷的,不能整份下载(服务端会回 409):请逐卷下载。")
+                error = L("此备份包含多个分卷，请逐卷下载。")
                 return false
             }
         }
@@ -1741,7 +1741,7 @@ func cloudDownloadBackup(_ id: String, destZipPath: String,
         // Range 不可满足(服务端回 `416 range_not_satisfiable` + `Content-Range: bytes */<总长>`)
         let cr = r.contentRange
         error = L("下载续传区间不被服务端接受(416)") + (cr.isEmpty ? "" : (";" + cr))
-            + L(";已删除半截文件,请重试。")
+            + L("。未完成的下载文件已删除，请重试。")
         try? fm.removeItem(atPath: partial)
         return false
     }
@@ -1754,23 +1754,23 @@ func cloudDownloadBackup(_ id: String, destZipPath: String,
     }
     // 落盘核对
     guard let a = try? fm.attributesOfItem(atPath: partial), let got = a[.size] as? Int64 else {
-        error = L("下载落盘失败:") + partial
+        error = L("无法保存下载文件：") + partial
         return false
     }
     if expectSize > 0, got != expectSize {
         error = L("下载的字节数与期望不一致(得到 ") + "\(got)" + L(",期望 ") + "\(expectSize)"
-            + L(");半截文件已保留,可重试续传。")
+            + L(")。已保留未完成的下载，可重试续传。")
         return false
     }
     progress?("verify", 90, "bytes=\(got)/\(got)")
     if !expectSha.isEmpty {
         let actual = cloudFileSha256Hex(partial)
         if actual.isEmpty {
-            error = L("校验失败:读不出下载的文件")
+            error = L("无法读取下载文件，校验失败。")
             return false
         }
         if actual != expectSha {
-            error = L("下载的备份校验失败(sha256 与本地记录不一致);半截文件已删除,请重试。")
+            error = L("下载文件的 SHA-256 校验值与本地记录不一致，已删除未完成的文件。请重新下载。")
             try? fm.removeItem(atPath: partial)
             return false
         }
@@ -1779,7 +1779,7 @@ func cloudDownloadBackup(_ id: String, destZipPath: String,
         if fm.fileExists(atPath: destZipPath) { try fm.removeItem(atPath: destZipPath) }
         try fm.moveItem(atPath: partial, toPath: destZipPath)
     } catch let moveError {
-        error = L("改名落盘失败:") + moveError.localizedDescription
+        error = L("无法重命名文件：") + moveError.localizedDescription
         return false
     }
     progress?("done", 100, "bytes=\(expectSize)/\(expectSize)")
@@ -1850,7 +1850,7 @@ func cloudPlanVolumes(serverName: String, serverDir: String, _ sel: CloudBackupS
     }
     entries.sort { $0.rel < $1.rel }
     if entries.isEmpty {
-        plan.error = L("按当前勾选没有任何文件需要备份(请检查勾选项或服务器目录)。")
+        plan.error = L("当前范围内没有可备份的文件。请检查备份设置和服务器目录。")
         return plan
     }
     plan.excludedCount = excluded
@@ -1999,7 +1999,7 @@ func cloudPackOnePart(_ id: String, _ partIndex: Int, _ part: CloudPartPlan,
     pr.standardError = Pipe()
     do { try pr.run() } catch let spawnError {
         _ = spawnError
-        error = L("备份失败:系统打包工具没能启动")
+        error = L("无法启动系统归档工具，备份失败。")
         return ("", 0)
     }
     pr.waitUntilExit()
@@ -2025,7 +2025,7 @@ func cloudPackOnePart(_ id: String, _ partIndex: Int, _ part: CloudPartPlan,
                                         effective: sel, entries: ents,
                                         explicitPaths: sel.extraIncludes)
         if mf.isEmpty {
-            error = L("包内清单构造失败(含敏感形状或序列化失败),已中止")
+            error = L("无法生成备份清单。请检查清单是否包含敏感信息或格式错误。")
             return ("", 0)
         }
         var mfErr = ""
@@ -2035,7 +2035,7 @@ func cloudPackOnePart(_ id: String, _ partIndex: Int, _ part: CloudPartPlan,
         }
     }
     guard let a = try? FileManager.default.attributesOfItem(atPath: zipPath), let sz = a[.size] as? Int64, sz > 0 else {
-        error = L("分卷没有落盘或者是空的")
+        error = L("未生成备份分卷，或分卷内容为空。")
         return ("", 0)
     }
     // ★ 凭据闸门(**与单卷路径共用同一份实现**;fail-closed:zip 读不开也拒)
@@ -2129,7 +2129,7 @@ func cloudDrivePartsUpload(serverName: String, displayName: String, serverDir: S
         partsArr.append(["index": p.index, "sizeBytes": p.plannedZipBytes])
     }
     if sum != plan.totalBytes {
-        error = L("内部错误:Σ 分卷计划值 != 总量(已中止,未发任何上传请求)")
+        error = L("备份分卷的大小总和与计划总量不一致，上传未开始。")
         return false
     }
     let initBody: [String: Any] = ["server": serverName, "name": displayName,
@@ -2311,7 +2311,7 @@ func cloudResumeBackupUpload(_ backupId: String,
         return (false, L("请先登录云存档账号,再继续上传。"), 0, 0, 0)
     }
     guard let meta = cloudReadUploadMeta(backupId), cloudInt(meta, "version") >= 3 else {
-        return (false, "no_local_plan: " + L("这台设备没有这次上传的分卷清单,无法续传;可放弃并删除后重新备份。"), 0, 0, 0)
+        return (false, "no_local_plan: " + L("本机缺少此次上传的分卷清单。请选择「放弃并删除」后重新备份。"), 0, 0, 0)
     }
     // 与服务端 detail 比对:卷数/指纹必须一致
     let token = cloudCurrentToken()
@@ -2319,12 +2319,12 @@ func cloudResumeBackupUpload(_ backupId: String,
     guard g.transportOk, g.status == 200,
           let d = g.body.data(using: .utf8),
           let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else {
-        return (false, "bad_local_plan: " + L("读不到服务端这次上传的状态,不能假装续传。"), 0, 0, 0)
+        return (false, "bad_local_plan: " + L("无法读取云端上传进度，暂时无法续传。"), 0, 0, 0)
     }
     let partsPlanned = cloudInt(meta, "partsPlanned")
     let serverPartCount = cloudInt(j, "partCount")
     if partsPlanned > 0, serverPartCount > 0, partsPlanned != serverPartCount {
-        return (false, "bad_local_plan: " + L("本机清单的服务端卷数与云端记录不一致,不能假装续传。"),
+        return (false, "bad_local_plan: " + L("本机清单与云端记录的分卷数不一致，无法续传。"),
                 0, serverPartCount, cloudInt(j, "partsReady"))
     }
     if cloudStr(j, "sha256") != "" , cloudInt(j, "uploadedBytes") == 0, serverPartCount > 0 {
@@ -2388,7 +2388,7 @@ func cloudResumeBackupUpload(_ backupId: String,
         }
     }
     if mBlock.isEmpty {
-        return (false, "bad_local_plan: " + L("本机清单里没有打包输入(这份 meta 是旧版写的),不能假装续传。"),
+        return (false, "bad_local_plan: " + L("旧版续传记录缺少打包所需的文件清单，无法续传。"),
                 0, plan.partCount, readyIndexes.count)
     }
     // `/parts/{i}/init` 可回 `reuse=true` ⇒ 秒传(跳过字节但仍走 complete,幂等)⇒
@@ -2563,7 +2563,7 @@ func cloudRunBackup(serverName: String, displayName: String,
     }
     let serverDir = cloudServerDirPath(serverName)
     if serverDir.isEmpty || !FileManager.default.fileExists(atPath: serverDir) {
-        res.error = L("找不到这台服务器的目录,无法备份。")
+        res.error = L("未找到服务器目录，无法备份。")
         return res
     }
     defer { cloudSweepOwnTempDirs() }   // ★ 失败路径也清
@@ -2571,10 +2571,10 @@ func cloudRunBackup(serverName: String, displayName: String,
     // (过期与"真的没有备份"在服务端字段上长一样 ⇒ 只能靠本地到期时间先说清)。
     switch cloudAuthState() {
     case .notLoggedIn:
-        res.error = L("未登录或登录已失效,请先登录云存档账号。")
+        res.error = L("请先登录云存档账号。")
         return res
     case .expired:
-        res.error = L("登录已过期,请重新登录云存档账号。")
+        res.error = L("登录已过期，请重新登录云存档账号。")
         return res
     case .ready:
         break

@@ -47,7 +47,7 @@ final class AddonCart {
         guard !root.isEmpty, let items = entries[root], !items.isEmpty,
               installing.insert(root).inserted else { return }
         failures.remove(root)
-        messages[root] = L("正在检查必需前置…")
+        messages[root] = L("正在检查所需依赖…")
         DispatchQueue.global(qos: .userInitiated).async {
             let outcome = Result {
                 try AddonBatchInstaller.install(items.map(\.item), serverRoot: URL(fileURLWithPath: root),
@@ -99,7 +99,7 @@ struct AddonCartSection: View {
                     Text(serverName).foregroundStyle(.secondary).lineLimit(1)
                     Spacer()
                     if busy { ProgressView().controlSize(.small) }
-                    Button(L("安装队列")) { cart.install(root: root, preferMirror: preferMirror) }
+                    Button(L("安装全部")) { cart.install(root: root, preferMirror: preferMirror) }
                         .disabled(items.isEmpty || busy)
                 }
                 if expanded && !items.isEmpty {
@@ -124,7 +124,7 @@ struct AddonCartSection: View {
                         .foregroundStyle(cart.failures.contains(root) ? Color.red : .secondary)
                         .textSelection(.enabled)
                 } else if !items.isEmpty || expanded {
-                    Text(L("安装时会自动补齐这台服务器缺少的必需前置。"))
+                    Text(L("安装时将自动补全服务器缺少的依赖项。"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
